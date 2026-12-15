@@ -11,8 +11,12 @@ const SECRET_LABEL = {
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
     ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(options.headers || {}),
+    },
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -61,7 +65,6 @@ function fill(cfg) {
   const llm = cfg.llm || {};
   $("llm_provider").value = llm.provider || "sample";
   $("llm_base_url").value = llm.base_url || "";
-  $("llm_model").value = llm.model || "";
   $("llm_temperature").value = llm.temperature ?? 0.4;
   const sources = cfg.sources || {};
   const cal = sources.calendar || {};
@@ -105,6 +108,7 @@ function fill(cfg) {
   $("from_address").value = smtp.from_address || "";
   paintSecrets();
   syncVisibility();
+  loadModels();
 }
 
 function paintSecrets() {
@@ -126,7 +130,9 @@ function readAll() {
   cfg.footer = $("footer").value.trim();
   cfg.llm.provider = $("llm_provider").value;
   cfg.llm.base_url = $("llm_base_url").value.trim();
-  cfg.llm.model = $("llm_model").value.trim();
+  if (cfg.llm.provider !== "sample") {
+    cfg.llm.model = currentModelId();
+  }
   cfg.llm.temperature = Number($("llm_temperature").value || 0.4);
   cfg.sources.calendar.enabled = $("cal_enabled").checked;
   cfg.sources.calendar.type = $("cal_type").value;
@@ -212,6 +218,94 @@ function syncVisibility() {
   }
   if (provider === "openai_compatible" && !$("llm_base_url").value) {
     $("llm_base_url").value = "https://api.openai.com/v1";
+  }
+}
+
+const MODEL_PROVIDERS = ["openai_compatible", "anthropic", "google", "ollama"];
+let modelLoad = 0;
+
+function currentModelId() {
+  if (!$("llm_model")) return "";
+  if ($("llm_model").value === "__custom__") return $("llm_model_custom").value.trim();
+  return ($("llm_model").value || "").trim();
+}
+
+function modelToKeep() {
+  const provider = $("llm_provider").value;
+  if (state.modelChoice && state.modelChoice.provider === provider && state.modelChoice.id) {
+    return state.modelChoice.id;
+  }
+  const saved = state.config && state.config.llm ? state.config.llm : {};
+  if ((saved.provider || "sample") === provider && (saved.model || "").trim()) {
+    return saved.model.trim();
+  }
+  return "";
+}
+
+function rememberModel() {
+  const provider = $("llm_provider").value;
+  if (!MODEL_PROVIDERS.includes(provider)) return;
+  state.modelChoice = { provider, id: currentModelId() };
+}
+
+function syncCustomModel() {
+  const custom = $("llm_model").value === "__custom__";
+  $("llm_model_custom_wrap").hidden = !custom;
+}
+
+function renderModelOptions(data, keep) {
+  const select = $("llm_model");
+  const models = [...(data.models || [])];
+  const saved = (keep || "").trim();
+  if (saved && !models.includes(saved)) models.unshift(saved);
+  select.innerHTML = "";
+  for (const name of models) {
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = name;
+    select.appendChild(option);
+  }
+  const custom = document.createElement("option");
+  custom.value = "__custom__";
+  custom.textContent = "Custom…";
+  select.appendChild(custom);
+  if (saved && (models.includes(saved) || saved === "__custom__")) {
+    select.value = models.includes(saved) ? saved : "__custom__";
+    if (!models.includes(saved)) $("llm_model_custom").value = saved;
+  } else if (data.default && [...select.options].some((option) => option.value === data.default)) {
+    select.value = data.default;
+  } else if (models.length) {
+    select.value = models[0];
+  }
+  syncCustomModel();
+  const note = $("model_list_note");
+  note.textContent = data.note || "";
+  note.hidden = !data.note;
+}
+
+async function loadModels() {
+  const ticket = ++modelLoad;
+  const provider = $("llm_provider").value;
+  if (!MODEL_PROVIDERS.includes(provider)) {
+    $("model_list_note").textContent = "";
+    return;
+  }
+  const keep = modelToKeep();
+  $("model_list_note").textContent = "Loading models...";
+  const params = new URLSearchParams({
+    provider,
+    base_url: $("llm_base_url").value.trim(),
+  });
+  const headers = {};
+  const typed = ($("llm_key") && $("llm_key").value.trim()) || "";
+  if (typed) headers["X-Brief-Key"] = typed;
+  try {
+    const data = await api("/api/models?" + params.toString(), { headers });
+    if (ticket !== modelLoad) return;
+    renderModelOptions(data, keep);
+  } catch (error) {
+    if (ticket !== modelLoad) return;
+    $("model_list_note").textContent = error.message;
   }
 }
 
@@ -329,9 +423,21 @@ function watch() {
       }
     });
   });
-  ["llm_provider", "cal_type", "email_type", "tasks_type", "chat_type", "delivery_method", "tradition"].forEach((id) => {
+  ["cal_type", "email_type", "tasks_type", "chat_type", "delivery_method", "tradition"].forEach((id) => {
     $(id).addEventListener("change", syncVisibility);
   });
+  $("llm_provider").addEventListener("change", () => {
+    syncVisibility();
+    loadModels();
+  });
+  $("llm_base_url").addEventListener("change", () => loadModels());
+  $("refresh_models").addEventListener("click", () => loadModels());
+  $("llm_model").addEventListener("change", () => {
+    syncCustomModel();
+    rememberModel();
+  });
+  $("llm_model_custom").addEventListener("input", rememberModel);
+  $("llm_model_custom").addEventListener("change", rememberModel);
   document.querySelectorAll("[data-save-secret]").forEach((button) => {
     button.addEventListener("click", async () => {
       try {
@@ -346,23 +452,7 @@ function watch() {
     try {
       await saveSecret("BRIEF_LLM_API_KEY", $("llm_key").value);
       $("llm_key").value = "";
-    } catch (error) {
-      setStatus("model_result", error.message, "bad");
-    }
-  });
-  $("load_models").addEventListener("click", async () => {
-    setStatus("model_result", "Loading models...");
-    try {
-      await saveConfig();
-      const data = await api("/api/models", { method: "POST", body: "{}" });
-      const list = $("model_list");
-      list.innerHTML = "";
-      for (const name of data.models || []) {
-        const option = document.createElement("option");
-        option.value = name;
-        list.appendChild(option);
-      }
-      setStatus("model_result", data.models.length ? "Loaded " + data.models.length + " models." : "The provider returned no model names. Type one yourself.", "ok");
+      await loadModels();
     } catch (error) {
       setStatus("model_result", error.message, "bad");
     }

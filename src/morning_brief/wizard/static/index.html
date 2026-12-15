@@ -101,8 +101,15 @@
         </div>
         <div class="field" data-provider="openai_compatible anthropic google ollama">
           <label for="llm_model">Model</label>
-          <input id="llm_model" type="text" list="model_list" placeholder="model name">
-          <datalist id="model_list"></datalist>
+          <div class="model-row">
+            <select id="llm_model"></select>
+            <button class="secondary" type="button" id="refresh_models">Refresh</button>
+          </div>
+          <p id="model_list_note" class="help"></p>
+          <div id="llm_model_custom_wrap" hidden>
+            <label for="llm_model_custom">Model id</label>
+            <input id="llm_model_custom" type="text" autocomplete="off" placeholder="model id">
+          </div>
         </div>
         <div class="field" data-provider="openai_compatible anthropic google">
           <label for="llm_key">API key</label>
@@ -117,7 +124,6 @@
       </div>
       <div class="inline" style="margin-top:14px">
         <button class="quiet" type="button" id="save_llm_key" data-provider="openai_compatible anthropic google">Save key</button>
-        <button class="secondary" type="button" id="load_models">Load models</button>
         <button class="secondary" type="button" id="test_llm">Test</button>
       </div>
       <p id="model_result" class="result" role="status"></p>

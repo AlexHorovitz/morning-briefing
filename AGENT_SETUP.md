@@ -67,9 +67,10 @@ Stay with the owner. They type. You explain the field and what "good" looks like
 
 - `sample` needs no key. Use it first so a preview works before any account is connected.
 - For a real model, they pick OpenAI-compatible (custom base URL), Anthropic, Google, or Ollama.
-- They type the API key into the password field and press Save key. You never see it.
-- They press Load models, pick one, and press Test. The page should say the model answered.
-- Ollama uses a base URL such as `http://127.0.0.1:11434` and no key. The model must already be pulled in Ollama.
+- They type the API key into the password field and press Save key. You never see it. The model dropdown then loads that provider's models through the local wizard. The key is not sent to the page in the reply.
+- If no key is saved yet, or the provider does not answer within a few seconds, the dropdown shows a short default list and a note that says so. Refresh tries again. Custom is for a model id that is not in the list. A model already saved in config stays selected even when the list does not include it.
+- They pick a model and press Test. The page should say the model answered.
+- Ollama uses a base URL such as `http://127.0.0.1:11434` and no key. Refresh reads the models Ollama has pulled. The model must already be pulled in Ollama.
 
 ### Sources
 

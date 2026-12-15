@@ -47,7 +47,7 @@ Give the macOS and Linux launchers execute permission once (`chmod +x` on the fi
 ### Five minutes in the wizard
 
 1. **Basics.** Your name is optional. The time zone is guessed from this computer. Pick a send time and the days you want mail.
-2. **AI model.** Leave the sample writer on if you only want to look. Otherwise pick a provider, type the API key into the field, choose a model, and press Test. The key goes to the OS keychain.
+2. **AI model.** Leave the sample writer on if you only want to look. Otherwise pick a provider, type the API key into the field, and pick a model from the dropdown. Refresh asks that provider for its model list. Until a key is saved, or if the provider does not answer, the list is a short default and the page says so. Choose Custom to type a model id that is not listed. Then press Test. The key goes to the OS keychain.
 3. **Sources.** Leave sample data on, or connect a calendar, mailbox, and task list. Each card has Connect and Test. Chat is optional.
 4. **Style.** Pick a lens, tone, and length. The preview is a real brief from current data, or from the built-in sample day if nothing is connected.
 5. **Delivery.** Enter SMTP settings (or a mail API URL), press Send test, then Turn on daily. Turn off removes the schedule.

@@ -71,6 +71,14 @@ class WizardHandler(BaseHTTPRequestHandler):
         if path == "/api/archive":
             self._archive()
             return
+        if path == "/api/models":
+            try:
+                self._models_get()
+            except BriefError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+            except Exception:
+                self._json(500, {"ok": False, "error": "Something went wrong. Run brief doctor for details."})
+            return
         self._json(404, {"ok": False, "error": "Not found."})
 
     def do_POST(self):
@@ -175,10 +183,25 @@ class WizardHandler(BaseHTTPRequestHandler):
         self._json(200, {"ok": True, "message": summary})
 
     def _models(self, _body: dict):
-        from morning_brief.llm import list_models
+        self._models_get()
 
-        models = list_models(self._config(), secret=get_secret)
-        self._json(200, {"ok": True, "models": models})
+    def _models_get(self):
+        from morning_brief.llm import catalog_models
+
+        query = parse_qs(urlparse(self.path).query)
+        provider = (query.get("provider") or [""])[0].strip()
+        base_url = (query.get("base_url") or [""])[0].strip()
+        typed_key = (self.headers.get("X-Brief-Key") or "").strip()
+        if len(typed_key) > 8000:
+            raise BriefError("That value is too long.")
+        result = catalog_models(
+            self._config(),
+            secret=get_secret,
+            provider=provider or None,
+            base_url=base_url or None,
+            api_key=typed_key or None,
+        )
+        self._json(200, result)
 
     def _test_source(self, body: dict):
         from morning_brief.sources.gather import test_source
