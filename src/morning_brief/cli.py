@@ -106,6 +106,8 @@ def _run(config_arg: str | None, rest: list[str]) -> int:
         config_path=loaded,
     )
     print(result.message)
+    if result.attention:
+        return 1
     if result.status in {"sent", "dry_run", "skipped_day", "already_sent", "locked"}:
         return 0
     return 1

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import smtplib
 import ssl
@@ -10,16 +11,30 @@ import urllib.request
 from email.message import EmailMessage
 
 from morning_brief.errors import BriefError
+from morning_brief.oauth import prepare_send, reconnect_message, reconnect_send_message
 from morning_brief.secrets import get_secret
+
+
+def sending_identity(cfg: dict) -> str:
+    method = ((cfg.get("delivery") or {}).get("method") or "smtp").lower()
+    accounts = cfg.get("accounts") or {}
+    if method == "google":
+        return str((accounts.get("google") or {}).get("email") or "").strip()
+    if method == "microsoft":
+        return str((accounts.get("microsoft") or {}).get("email") or "").strip()
+    return str((cfg.get("smtp") or {}).get("from_address") or "").strip()
 
 
 def assert_self_only(cfg: dict) -> None:
     recipient = str(cfg.get("recipient") or "").strip()
-    sender = str((cfg.get("smtp") or {}).get("from_address") or "").strip()
+    sender = sending_identity(cfg)
+    method = ((cfg.get("delivery") or {}).get("method") or "smtp").lower()
     if not recipient or "@" not in recipient:
         raise BriefError("Set your own email address as the recipient before sending.")
     if any(mark in recipient for mark in (",", ";")):
         raise BriefError("Refusing to send: the recipient must be a single address, your own.")
+    if method in {"google", "microsoft"} and "@" not in sender:
+        raise BriefError(reconnect_message(method))
     if not sender or "@" not in sender:
         raise BriefError("Set the from address to your own email before sending.")
     extras = {
@@ -39,6 +54,9 @@ def send_message(cfg: dict, subject: str, html: str, text: str, secret=get_secre
     method = ((cfg.get("delivery") or {}).get("method") or "smtp").lower()
     if method == "http":
         _send_http(cfg, subject, html, text, secret)
+        return
+    if method in {"google", "microsoft"}:
+        _send_account(cfg, method, subject, html, text, secret)
         return
     _send_smtp(cfg, subject, html, text, secret)
 
@@ -74,6 +92,43 @@ def test_smtp(cfg: dict, secret=get_secret) -> str:
     except (OSError, smtplib.SMTPException) as exc:
         raise BriefError("The SMTP server could not be reached. Check the host and port.") from exc
     return "SMTP accepted the connection."
+
+
+def _send_account(cfg: dict, method: str, subject: str, html: str, text: str, secret) -> None:
+    from morning_brief.sources.http import request_bytes, request_json
+
+    token = prepare_send(cfg, secret, method)
+    sender = sending_identity(cfg)
+    recipient = str(cfg.get("recipient") or "").strip()
+    try:
+        if method == "google":
+            message = build_email(subject, sender, recipient, html, text)
+            raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
+            request_json(
+                "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+                method="POST",
+                data=json.dumps({"raw": raw}).encode(),
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            )
+            return
+        payload = {
+            "message": {
+                "subject": subject,
+                "body": {"contentType": "HTML", "content": html},
+                "toRecipients": [{"emailAddress": {"address": recipient}}],
+            },
+            "saveToSentItems": True,
+        }
+        request_bytes(
+            "https://graph.microsoft.com/v1.0/me/sendMail",
+            method="POST",
+            data=json.dumps(payload).encode(),
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        )
+    except BriefError as exc:
+        if "HTTP 401" in str(exc) or "HTTP 403" in str(exc):
+            raise BriefError(reconnect_send_message(method)) from exc
+        raise
 
 
 def _send_smtp(cfg: dict, subject: str, html: str, text: str, secret) -> None:

@@ -41,6 +41,8 @@ class WizardServer(ThreadingHTTPServer):
 
     def __init__(self, address, config_path: Path):
         self.config_path = Path(config_path)
+        self.oauth_sessions = {}
+        self.headless = False
         super().__init__(address, WizardHandler)
 
 
@@ -79,6 +81,14 @@ class WizardHandler(BaseHTTPRequestHandler):
             except Exception:
                 self._json(500, {"ok": False, "error": "Something went wrong. Run brief doctor for details."})
             return
+        if path == "/api/oauth/status":
+            try:
+                self._oauth_status()
+            except BriefError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+            except Exception:
+                self._json(500, {"ok": False, "error": "Something went wrong. Run brief doctor for details."})
+            return
         self._json(404, {"ok": False, "error": "Not found."})
 
     def do_POST(self):
@@ -101,6 +111,8 @@ class WizardHandler(BaseHTTPRequestHandler):
             "/api/send-test": self._send_test,
             "/api/run": self._run,
             "/api/schedule": self._schedule,
+            "/api/oauth/start": self._oauth_start,
+            "/api/oauth/signout": self._oauth_signout,
         }
         handler = routes.get(path)
         if handler is None:
@@ -248,12 +260,40 @@ class WizardHandler(BaseHTTPRequestHandler):
         self._json(
             200,
             {
-                "ok": result.status in {"sent", "dry_run", "skipped_day", "already_sent"},
+                "ok": result.status in {"sent", "dry_run", "skipped_day", "already_sent"} and not result.attention,
                 "status": result.status,
                 "message": result.message,
                 "path": result.path,
             },
         )
+
+    def _oauth_start(self, body: dict):
+        from morning_brief.oauth import begin_sign_in, normalize_provider
+
+        provider = normalize_provider(str(body.get("provider") or ""))
+        result = begin_sign_in(
+            provider,
+            self._config(),
+            self.server.config_path,
+            headless=bool(self.server.headless),
+            sessions=self.server.oauth_sessions,
+        )
+        self._json(200, result)
+
+    def _oauth_signout(self, body: dict):
+        from morning_brief.oauth import normalize_provider, sign_out
+
+        provider = normalize_provider(str(body.get("provider") or ""))
+        result = sign_out(provider, self.server.config_path, self.server.oauth_sessions)
+        self._json(200, result)
+
+    def _oauth_status(self):
+        from morning_brief.oauth import normalize_provider, status_for
+
+        query = parse_qs(urlparse(self.path).query)
+        provider = normalize_provider((query.get("provider") or [""])[0])
+        payload = status_for(provider, self._config(), get_secret, self.server.oauth_sessions)
+        self._json(200, payload)
 
     def _schedule(self, body: dict):
         import sys
@@ -349,6 +389,7 @@ def serve(config_path: Path, port: int = 8734, open_browser: bool = True) -> Non
             last_error = exc
     if bound is None:
         raise BriefError(f"Could not open a localhost port for the wizard ({last_error}).")
+    bound.headless = not open_browser
     host, actual = bound.server_address[:2]
     url = f"http://{host}:{actual}"
     print("Morning Brief wizard")

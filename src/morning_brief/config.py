@@ -16,7 +16,7 @@ LENGTHS = {"short", "medium", "long"}
 TRADITIONS = {"stoic", "buddhist", "taoist", "mindfulness", "custom"}
 PROVIDERS = {"sample", "openai_compatible", "anthropic", "google", "ollama"}
 QUOTE_MODES = {"curated", "model"}
-DELIVERY_METHODS = {"smtp", "http"}
+DELIVERY_METHODS = {"smtp", "http", "google", "microsoft"}
 
 SECRET_NAMES = (
     "BRIEF_LLM_API_KEY",
@@ -29,6 +29,9 @@ SECRET_NAMES = (
     "BRIEF_MAIL_API_TOKEN",
     "BRIEF_GOOGLE_TOKEN",
     "BRIEF_MICROSOFT_TOKEN",
+    "BRIEF_GOOGLE_REFRESH_TOKEN",
+    "BRIEF_MICROSOFT_REFRESH_TOKEN",
+    "BRIEF_GOOGLE_CLIENT_SECRET",
     "BRIEF_CALDAV_USER",
     "BRIEF_CALDAV_PASSWORD",
 )
@@ -125,6 +128,21 @@ DEFAULTS: dict = {
         "api_key_env": "BRIEF_LLM_API_KEY",
         "temperature": 0.4,
         "max_output_tokens": 2000,
+    },
+    "accounts": {
+        "google": {
+            "client_id": "",
+            "email": "",
+            "send": False,
+            "scopes": [],
+        },
+        "microsoft": {
+            "client_id": "",
+            "tenant": "common",
+            "email": "",
+            "send": False,
+            "scopes": [],
+        },
     },
     "delivery": {
         "method": "smtp",
@@ -235,7 +253,8 @@ def validate_config(cfg: dict) -> list[str]:
         problems.append("Quotes mode must be curated or model.")
     method = (cfg.get("delivery") or {}).get("method")
     if method not in DELIVERY_METHODS:
-        problems.append("Delivery method must be smtp or http.")
+        problems.append("Delivery method must be smtp, http, google, or microsoft.")
+    _validate_accounts(cfg, problems)
     try:
         hours = int(cfg.get("lookback_hours"))
     except (TypeError, ValueError):
@@ -248,6 +267,50 @@ def validate_config(cfg: dict) -> list[str]:
     if "," in recipient or ";" in recipient:
         problems.append("Recipient must be a single address. The brief is only sent to you.")
     return problems
+
+
+def _validate_accounts(cfg: dict, problems: list[str]) -> None:
+    import re
+
+    accounts = cfg.get("accounts")
+    if accounts is None:
+        return
+    if not isinstance(accounts, dict):
+        problems.append("Accounts must be a mapping.")
+        return
+    tenant_ok = re.compile(
+        r"^(common|organizations|consumers|"
+        r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+    )
+    for provider, label in (("google", "Google"), ("microsoft", "Microsoft")):
+        account = accounts.get(provider)
+        if account is None:
+            continue
+        if not isinstance(account, dict):
+            problems.append(f"The {label} account settings must be a mapping.")
+            continue
+        client_id = account.get("client_id") or ""
+        if not isinstance(client_id, str) or len(client_id) > 200 or any(ch.isspace() for ch in client_id):
+            problems.append(f"The {label} client ID looks wrong. Paste the ID from the provider console.")
+        if provider == "microsoft":
+            tenant = str(account.get("tenant") or "common")
+            if not tenant_ok.fullmatch(tenant):
+                problems.append(
+                    "Microsoft tenant must be common, organizations, consumers, or a directory id."
+                )
+        email = account.get("email") or ""
+        if email and (not isinstance(email, str) or "@" not in email or "," in email or ";" in email):
+            problems.append(f"The {label} account email must be a single email address.")
+        if "send" in account and not isinstance(account.get("send"), bool):
+            problems.append(f"Send from the {label} account must be true or false.")
+        scopes = account.get("scopes")
+        if scopes is None:
+            continue
+        if not isinstance(scopes, list) or any(
+            not isinstance(item, str) or not item or len(item) > 200 or any(ch.isspace() for ch in item)
+            for item in scopes
+        ):
+            problems.append(f"The {label} scopes list looks wrong.")
 
 
 def _reject_secrets(node, path: str, problems: list[str]) -> None:

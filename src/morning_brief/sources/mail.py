@@ -11,6 +11,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import quote
 
 from morning_brief.errors import BriefError
+from morning_brief.oauth import access_token
 from morning_brief.sources.http import request_json
 
 _TAG = re.compile(r"<[^>]+>")
@@ -24,15 +25,9 @@ def gather_email(settings: dict, cfg: dict, now: datetime, secret) -> dict:
     if kind == "imap":
         return gather_imap(settings, now, secret, minimal=minimal, lookback=lookback, limit=limit)
     if kind == "gmail":
-        token = secret(settings.get("token_env") or "BRIEF_GOOGLE_TOKEN")
-        if not token:
-            raise BriefError("The Gmail token is missing. Paste a read-only token in the wizard.")
-        return fetch_gmail(token, now, lookback, limit, minimal)
+        return fetch_gmail(access_token("google", cfg, secret), now, lookback, limit, minimal)
     if kind in {"graph", "microsoft"}:
-        token = secret(settings.get("token_env") or "BRIEF_MICROSOFT_TOKEN")
-        if not token:
-            raise BriefError("The Microsoft mail token is missing. Paste a read-only token in the wizard.")
-        return fetch_graph_mail(token, now, lookback, limit, minimal)
+        return fetch_graph_mail(access_token("microsoft", cfg, secret), now, lookback, limit, minimal)
     raise BriefError("Unknown email type. Use imap, gmail, or graph.")
 
 

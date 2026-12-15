@@ -106,7 +106,16 @@ function fill(cfg) {
   $("smtp_starttls").checked = smtp.starttls !== false;
   $("smtp_ssl").checked = !!smtp.ssl;
   $("from_address").value = smtp.from_address || "";
+  const accounts = cfg.accounts || {};
+  const google = accounts.google || {};
+  $("google_client_id").value = google.client_id || "";
+  $("google_send").checked = !!google.send;
+  const microsoft = accounts.microsoft || {};
+  $("microsoft_client_id").value = microsoft.client_id || "";
+  $("microsoft_tenant").value = microsoft.tenant || "common";
+  $("microsoft_send").checked = !!microsoft.send;
   paintSecrets();
+  paintAccounts();
   syncVisibility();
   loadModels();
 }
@@ -117,6 +126,28 @@ function paintSecrets() {
     const source = state.secrets[name] || "missing";
     node.textContent = SECRET_LABEL[source] || "";
   });
+}
+
+function paintAccounts() {
+  paintAccount("google", "BRIEF_GOOGLE_REFRESH_TOKEN", "https://www.googleapis.com/auth/gmail.send");
+  paintAccount("microsoft", "BRIEF_MICROSOFT_REFRESH_TOKEN", "https://graph.microsoft.com/Mail.Send");
+}
+
+function paintAccount(provider, secretName, sendScope) {
+  const account = ((state.config || {}).accounts || {})[provider] || {};
+  const source = (state.secrets || {})[secretName] || "missing";
+  const present = source === "keyring" || source === "env";
+  const email = account.email || "";
+  $(provider + "_signin").hidden = present;
+  $(provider + "_reconnect").hidden = !present;
+  $(provider + "_signout").hidden = !present;
+  $(provider + "_who").hidden = !present;
+  $(provider + "_who").textContent = email ? "Signed in as " + email : "Signed in.";
+  const scopes = account.scopes || [];
+  const needsSend = !!account.send && present && !scopes.includes(sendScope);
+  $(provider + "_send_note").hidden = !needsSend;
+  $(provider + "_manual").hidden = true;
+  $(provider + "_manual").textContent = "";
 }
 
 function readAll() {
@@ -167,6 +198,14 @@ function readAll() {
   cfg.smtp.ssl = $("smtp_ssl").checked;
   cfg.smtp.from_address = $("from_address").value.trim();
   if (!cfg.smtp.from_address && cfg.recipient) cfg.smtp.from_address = cfg.recipient;
+  cfg.accounts = cfg.accounts || {};
+  cfg.accounts.google = cfg.accounts.google || {};
+  cfg.accounts.google.client_id = $("google_client_id").value.trim();
+  cfg.accounts.google.send = $("google_send").checked;
+  cfg.accounts.microsoft = cfg.accounts.microsoft || {};
+  cfg.accounts.microsoft.client_id = $("microsoft_client_id").value.trim();
+  cfg.accounts.microsoft.tenant = ($("microsoft_tenant").value || "common").trim();
+  cfg.accounts.microsoft.send = $("microsoft_send").checked;
 }
 
 async function saveConfig() {
@@ -399,6 +438,81 @@ function renderDoctor(report) {
   }
 }
 
+function showManual(provider, data) {
+  const node = $(provider + "_manual");
+  if (!data || data.mode === "browser" || !data.url) {
+    node.hidden = true;
+    node.textContent = "";
+    return;
+  }
+  node.hidden = false;
+  node.textContent = data.mode === "device"
+    ? (data.message || ("Open " + data.url + " and enter " + (data.user_code || "")))
+    : "Open this address in a browser on this computer: " + data.url;
+}
+
+async function startSignIn(provider) {
+  const slot = provider + "_status";
+  const button = $(provider + "_signin");
+  button.disabled = true;
+  setStatus(slot, "Waiting for you to finish sign-in in the browser.");
+  try {
+    await saveConfig();
+    const data = await api("/api/oauth/start", {
+      method: "POST",
+      body: JSON.stringify({ provider }),
+    });
+    showManual(provider, data);
+    if (data.state === "error") {
+      setStatus(slot, data.message || "Sign-in did not finish.", "bad");
+      return;
+    }
+    if (data.mode === "device" || data.mode === "url") {
+      setStatus(slot, data.message || "Open the address below to finish sign-in.");
+    }
+    for (let i = 0; i < 200; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const status = await api("/api/oauth/status?provider=" + encodeURIComponent(provider));
+      if (status.state === "signed_in") {
+        const boot = await api("/api/bootstrap");
+        state.config = boot.config;
+        state.secrets = boot.secrets || {};
+        fill(state.config);
+        const who = status.email ? "Signed in as " + status.email + "." : "Signed in.";
+        setStatus(slot, who, "ok");
+        return;
+      }
+      if (status.state === "error") {
+        setStatus(slot, status.message || "Sign-in did not finish.", "bad");
+        return;
+      }
+    }
+    setStatus(slot, "Sign-in is still waiting. Finish it in the browser, or press Sign in again.", "bad");
+  } catch (error) {
+    setStatus(slot, error.message, "bad");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function signOut(provider) {
+  const slot = provider + "_status";
+  setStatus(slot, "Signing out...");
+  try {
+    const data = await api("/api/oauth/signout", {
+      method: "POST",
+      body: JSON.stringify({ provider }),
+    });
+    const boot = await api("/api/bootstrap");
+    state.config = boot.config;
+    state.secrets = boot.secrets || {};
+    fill(state.config);
+    setStatus(slot, data.message || "Signed out.", data.state === "signed_in" ? "bad" : "ok");
+  } catch (error) {
+    setStatus(slot, error.message, "bad");
+  }
+}
+
 function watch() {
   document.querySelectorAll("[data-step]").forEach((button) => {
     button.addEventListener("click", async () => {
@@ -438,6 +552,11 @@ function watch() {
   });
   $("llm_model_custom").addEventListener("input", rememberModel);
   $("llm_model_custom").addEventListener("change", rememberModel);
+  ["google", "microsoft"].forEach((provider) => {
+    $(provider + "_signin").addEventListener("click", () => startSignIn(provider));
+    $(provider + "_reconnect").addEventListener("click", () => startSignIn(provider));
+    $(provider + "_signout").addEventListener("click", () => signOut(provider));
+  });
   document.querySelectorAll("[data-save-secret]").forEach((button) => {
     button.addEventListener("click", async () => {
       try {
