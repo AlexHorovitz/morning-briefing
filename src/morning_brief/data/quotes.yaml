@@ -1,0 +1,70 @@
+# Public-domain lines, copied from the named translations.
+# The curated writer and the model (in curated mode) must use these words exactly.
+# Mindfulness lines are labeled paraphrase because they are practice notes, not quotations.
+
+stoic:
+  - text: "There are things which are within our power, and there are things which are beyond our power. Within our power are opinion, aim, desire, aversion, and, in one word, whatever affairs are our own."
+    citation: "Epictetus, Enchiridion 1 (Thomas Wentworth Higginson translation)"
+    author: "Epictetus"
+  - text: "If you take for your own only that which is your own, and view what belongs to others just as it really is, then no one will ever compel you."
+    citation: "Epictetus, Enchiridion 1 (Thomas Wentworth Higginson translation)"
+    author: "Epictetus"
+  - text: "Begin the morning by saying to thyself, I shall meet with the busybody, the ungrateful, arrogant, deceitful, envious, unsocial."
+    citation: "Marcus Aurelius, Meditations 2.1 (George Long translation)"
+    author: "Marcus Aurelius"
+  - text: "Every moment think steadily as a Roman and a man to do what thou hast in hand with perfect and simple dignity, and feeling of affection, and freedom, and justice."
+    citation: "Marcus Aurelius, Meditations 2.5 (George Long translation)"
+    author: "Marcus Aurelius"
+  - text: "Why then am I dissatisfied if I am going to do the things for which I exist and for which I was brought into the world?"
+    citation: "Marcus Aurelius, Meditations 5.1 (George Long translation)"
+    author: "Marcus Aurelius"
+  - text: "Nothing, Lucilius, is ours, except time."
+    citation: "Seneca, Letters 1 (Richard M. Gummere translation)"
+    author: "Seneca"
+  - text: "Lay hold of to-day's task, and you will not need to depend so much upon to-morrow's. While we are postponing, life speeds by."
+    citation: "Seneca, Letters 1 (Richard M. Gummere translation)"
+    author: "Seneca"
+  - text: "Set aside a certain number of days, during which you shall be content with the scantiest and cheapest fare, with coarse and rough dress, saying to yourself the while: Is this the condition that I feared?"
+    citation: "Seneca, Letters 18 (Richard M. Gummere translation)"
+    author: "Seneca"
+
+buddhist:
+  - text: "All that we are is the result of what we have thought: it is founded on our thoughts, it is made up of our thoughts."
+    citation: "Dhammapada 1.1 (F. Max Muller translation)"
+    author: "Dhammapada"
+  - text: "If a man speaks or acts with a pure thought, happiness follows him, like a shadow that never leaves him."
+    citation: "Dhammapada 1.2 (F. Max Muller translation)"
+    author: "Dhammapada"
+  - text: "For hatred does not cease by hatred at any time: hatred ceases by love, this is an old rule."
+    citation: "Dhammapada 1.5 (F. Max Muller translation)"
+    author: "Dhammapada"
+  - text: "Let the wise man guard his thoughts, for they are difficult to perceive, very artful, and they rush wherever they list: thoughts well guarded bring happiness."
+    citation: "Dhammapada 36 (F. Max Muller translation)"
+    author: "Dhammapada"
+
+taoist:
+  - text: "The highest excellence is like (that of) water. The excellence of water appears in its benefiting all things, and in its occupying, without striving (to the contrary), the low place which all men dislike."
+    citation: "Tao Te Ching 8 (James Legge translation)"
+    author: "Laozi"
+  - text: "(It is the way of the Tao) to act without (thinking of) acting; to conduct affairs without (feeling the) trouble of them."
+    citation: "Tao Te Ching 63 (James Legge translation)"
+    author: "Laozi"
+  - text: "The tree which fills the arms grew from the tiniest sprout; the tower of nine storeys rose from a (small) heap of earth; the journey of a thousand li commenced with a single step."
+    citation: "Tao Te Ching 64 (James Legge translation)"
+    author: "Laozi"
+  - text: "He who devotes himself to learning (seeks) from day to day to increase (his knowledge); he who devotes himself to the Tao (seeks) from day to day to diminish (his doing)."
+    citation: "Tao Te Ching 48 (James Legge translation)"
+    author: "Laozi"
+
+mindfulness:
+  - text: "Do one thing, then the next. When attention leaves, notice that, and come back."
+    citation: "paraphrase, secular mindfulness"
+    author: "paraphrase"
+  - text: "Name what is in front of you, then give it your full attention for a little while."
+    citation: "paraphrase, secular mindfulness"
+    author: "paraphrase"
+  - text: "A small finished step is a complete practice. The rest of the list can wait."
+    citation: "paraphrase, secular mindfulness"
+    author: "paraphrase"
+
+custom: []

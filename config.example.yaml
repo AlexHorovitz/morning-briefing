@@ -1,0 +1,99 @@
+# Copy this file to ~/.morning-brief/config.yaml, or let the wizard write it.
+# Secrets do not belong here. The names below are environment variables.
+# Put the values in the OS keychain from the wizard, or export them in your shell.
+
+name: ""
+timezone: "America/Chicago"
+send_time: "07:45"
+schedule_lead_minutes: 8
+days: [mon, tue, wed, thu, fri, sat, sun]
+weekend_mode: light
+recipient: "you@example.com"
+own_addresses: []
+footer: "Your morning brief · one thing at a time."
+
+lookback_hours: 24
+sources:
+  calendar:
+    enabled: true
+    type: sample          # sample | ics | ics_file | caldav | google | microsoft
+    url_env: BRIEF_CAL_ICS_URL
+    file: ""
+    token_env: BRIEF_GOOGLE_TOKEN
+    user_env: BRIEF_CALDAV_USER
+    password_env: BRIEF_CALDAV_PASSWORD
+    caldav_url: ""
+  email:
+    enabled: true
+    type: sample          # sample | imap | gmail | graph
+    host: "imap.example.com"
+    port: 993
+    ssl: true
+    starttls: false
+    user_env: BRIEF_IMAP_USER
+    password_env: BRIEF_IMAP_PASSWORD
+    token_env: BRIEF_GOOGLE_TOKEN
+    folders: ["INBOX", "Sent"]
+    max_messages: 60
+    fields: [from, to, subject, snippet]
+  chat:
+    enabled: false
+    type: export_file     # export_file | api
+    path: ""
+    adapter: ""           # python import path, for example my_module:gather
+    token_env: BRIEF_CHAT_TOKEN
+    channels: []
+  tasks:
+    enabled: true
+    type: sample          # sample | markdown_folder | todo_txt | json_file | csv_file
+    path: ""
+    due_window_days: 2
+
+lens:
+  tradition: stoic        # stoic | buddhist | taoist | mindfulness | custom
+  custom_description: ""
+  preferred_sources:
+    - "Epictetus, Enchiridion"
+    - "Marcus Aurelius, Meditations"
+    - "Seneca, Letters"
+tone: "calm, warm, specific, plain words, no hype"
+length: medium            # short | medium | long
+practices_count: 5
+growth_areas:
+  - "single-tasking"
+  - "delegating clearly"
+exclude_topics:
+  - "health appointments"
+  - "family finances"
+exclude_senders: []
+minimal_data: false
+quotes:
+  mode: curated           # curated | model
+  file: ""                # optional path to your own quotes file
+
+llm:
+  provider: sample        # sample | openai_compatible | anthropic | google | ollama
+  base_url: "https://api.openai.com/v1"
+  model: ""
+  api_key_env: BRIEF_LLM_API_KEY
+  temperature: 0.4
+  max_output_tokens: 2000
+
+delivery:
+  method: smtp            # smtp | http
+  http:
+    url: ""
+    token_env: BRIEF_MAIL_API_TOKEN
+
+smtp:
+  host: "smtp.example.com"
+  port: 587
+  starttls: true
+  ssl: false
+  user_env: BRIEF_SMTP_USER
+  password_env: BRIEF_SMTP_PASSWORD
+  from_address: "you@example.com"
+
+subject_format: "Morning brief: {weekday}, {month} {day}: {theme}"
+save_copy_dir: ""
+log_file: ""

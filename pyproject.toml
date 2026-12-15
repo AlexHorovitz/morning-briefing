@@ -1,0 +1,35 @@
+[project]
+name = "morning-brief"
+version = "0.1.0"
+description = "A calm daily email that recaps yesterday, sets up today, and adds a reflective lens."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Unlicense" }
+authors = [{ name = "Morning Brief contributors" }]
+keywords = ["email", "journal", "calendar", "llm"]
+dependencies = [
+  "PyYAML>=6.0.1",
+  "keyring>=24.0",
+  "icalendar>=5.0",
+  "python-dateutil>=2.8.2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+brief = "morning_brief.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+morning_brief = ["data/*.yaml", "wizard/static/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

@@ -1,2 +1,208 @@
 # morning-briefing
+
 A calm daily email that recaps yesterday, sets up today, and adds a reflective lens. Works with any LLM and is set up through a simple local GUI.
+
+The program is called Morning Brief. Stoicism is the default lens. You can switch it. It runs on your computer. A local setup wizard collects settings. Secrets stay in the OS keychain, or in environment variables you export yourself. They are never written to `config.yaml`, the log, or this repository.
+
+## Quick start
+
+You need Python 3.11 or newer.
+
+Install with pipx:
+
+```bash
+pipx install .
+brief
+```
+
+Or with a virtual environment:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install .
+brief
+```
+
+On Windows, activate with `.venv\Scripts\activate`.
+
+If you use uv:
+
+```bash
+uv venv
+uv pip install -e .
+uv run brief
+```
+
+The first run opens the setup wizard at `http://127.0.0.1:8734`. That page is only reachable on this computer.
+
+You can also double-click a launcher from a checkout of this repository:
+
+- macOS: `launchers/macos/Morning Brief.command`
+- Linux: `launchers/linux/morning-brief.sh`
+- Windows: `launchers/windows/Morning Brief.bat`
+
+Give the macOS and Linux launchers execute permission once (`chmod +x` on the file) if your file manager asks.
+
+### Five minutes in the wizard
+
+1. **Basics.** Your name is optional. The time zone is guessed from this computer. Pick a send time and the days you want mail.
+2. **AI model.** Leave the sample writer on if you only want to look. Otherwise pick a provider, type the API key into the field, choose a model, and press Test. The key goes to the OS keychain.
+3. **Sources.** Leave sample data on, or connect a calendar, mailbox, and task list. Each card has Connect and Test. Chat is optional.
+4. **Style.** Pick a lens, tone, and length. The preview is a real brief from current data, or from the built-in sample day if nothing is connected.
+5. **Delivery.** Enter SMTP settings (or a mail API URL), press Send test, then Turn on daily. Turn off removes the schedule.
+
+After that, the same page is a settings screen: doctor results, the log, saved copies, and Send now.
+
+You can also edit `~/.morning-brief/config.yaml` by hand. See `config.example.yaml` for every field. Run `brief doctor` after you edit it.
+
+## What the email contains
+
+- A date line and a short theme title.
+- **Yesterday:** two or three short paragraphs about what actually happened.
+- **Today:** the schedule with times, then a few loose ends.
+- An opening quote with its source.
+- **The lens:** one or two paragraphs that apply the tradition to this day.
+- **Practices for today:** a handful of concrete actions tied to the day.
+- A closing quote and a one-line footer.
+
+The HTML is a single column, about 620 pixels wide, with inline CSS only, so typical mail clients can show it. A plain-text version is sent alongside it.
+
+## Screens
+
+Basics. Name, time zone, send time, and days.
+
+![Basics screen](docs/screenshots/01-basics.png)
+
+AI model. Provider, key, model, and a test.
+
+![AI model screen](docs/screenshots/02-model.png)
+
+Sources. Calendar, email, tasks, and optional chat.
+
+![Sources screen](docs/screenshots/03-sources.png)
+
+Style. Lens, tone, and a live preview.
+
+![Style screen with preview](docs/screenshots/04-style.png)
+
+Delivery. SMTP or a mail API, a test send, and the daily schedule.
+
+![Delivery screen](docs/screenshots/05-delivery.png)
+
+Settings. Doctor results, the log, and Send now.
+
+![Settings screen](docs/screenshots/06-settings.png)
+
+A rendered brief, from the sample day:
+
+![Rendered morning brief](docs/screenshots/07-brief.png)
+
+## Commands
+
+```text
+brief                      Open the wizard
+brief setup                Open the wizard
+brief run                  Build today's brief and send it
+brief run --dry-run        Write the HTML and do not send
+brief run --sample         Use the sample day and the offline writer
+brief run --force          Send again even if today already went out
+brief doctor               Check every setting, in plain language
+brief doctor --json        The same checks, as JSON
+brief doctor --offline     Skip network checks
+brief schedule on          Install the daily job
+brief schedule off         Remove the daily job
+```
+
+`--dry-run` writes `brief-YYYY-MM-DD.html` under `~/.morning-brief/archive/`, or to the path you pass with `--output`.
+
+`brief doctor --json` is there so a coding assistant can read the result and fix what it can, without asking you to paste secrets into chat.
+
+The daily job runs a few minutes before the send time (eight by default), so gathering and writing can finish by the time you asked for. It uses launchd on macOS, cron on Linux, and Task Scheduler on Windows. The job does not contain secrets. The computer has to be awake. A sleeping laptop misses the run. When you are back, `brief run` sends it if today's brief has not already gone out.
+
+## Try it with no accounts
+
+The default config uses sample sources and an offline writer. No API key and no mailbox are required.
+
+```bash
+brief run --dry-run --sample --output brief-preview.html
+```
+
+Open `brief-preview.html` in a browser. The sample day is generic: a standup, a design review, and mail with `teammate@example.com`.
+
+## Configuration
+
+Non-secret settings live in `config.yaml`. The wizard writes `~/.morning-brief/config.yaml`. You can point elsewhere with `--config` or `MORNING_BRIEF_CONFIG`.
+
+`MORNING_BRIEF_HOME` moves the whole data folder (config, archive, log, and the "already sent" markers).
+
+Secrets are named in config and stored by those names:
+
+| Name | Used for |
+|---|---|
+| `BRIEF_LLM_API_KEY` | The model provider |
+| `BRIEF_CAL_ICS_URL` | A private calendar link |
+| `BRIEF_IMAP_USER` / `BRIEF_IMAP_PASSWORD` | IMAP |
+| `BRIEF_SMTP_USER` / `BRIEF_SMTP_PASSWORD` | SMTP |
+| `BRIEF_MAIL_API_TOKEN` | A mail API |
+| `BRIEF_GOOGLE_TOKEN` | Google calendar or Gmail, read only |
+| `BRIEF_MICROSOFT_TOKEN` | Microsoft calendar or mail, read only |
+| `BRIEF_CALDAV_USER` / `BRIEF_CALDAV_PASSWORD` | CalDAV |
+| `BRIEF_CHAT_TOKEN` | A chat adapter, if you add one |
+
+Lookup order: the environment variable, then the OS keychain (Python `keyring`, service name `morning-brief`). Ollama on this computer does not need a key.
+
+Supported model providers: `sample`, `openai_compatible` (any base URL that speaks the chat completions API), `anthropic`, `google`, and `ollama`.
+
+Quotes default to a curated list shipped with the program, copied exactly, with the translation named. Set `quotes.mode` to `model` if you would rather let the model choose, and tell it to mark unsure lines as paraphrase. You can add your own file with `quotes.file`.
+
+## Privacy
+
+1. The brief is sent only to you. If the recipient does not match the from address, and is not listed under `own_addresses`, the program refuses to send.
+2. `exclude_topics` and `exclude_senders` are applied in code before the model call, and the model is told not to mention those topics. A matching sentence in the finished text is dropped too. The email does not say which topic was removed.
+3. `minimal_data: true` sends titles, times, and senders only. Message bodies and snippets are left out.
+4. Logs record time, status, and counts. They do not record the brief, message text, or secrets.
+5. Source access should be read only where the provider allows it: a secret ICS link, a read-only IMAP password, read scopes on an API.
+6. Archived HTML stays on this computer, in `~/.morning-brief/archive`, mode `0600` when the system allows it.
+7. One local date gets one send. A marker file blocks a second send the same day. `brief run --force` overrides that. A lock also stops two overlapping runs from both sending.
+8. Schedule times in the model output are kept only when that time appears in the calendar input.
+9. Check your model provider's data retention settings if you send real mail and calendar text to a hosted model. The sample writer and Ollama keep that text on this machine.
+
+## Chat adapter
+
+Chat is off by default. An export file is a JSON list of `{time, channel, sender, text}`.
+
+A live service is a small Python function. Set `sources.chat.adapter` to `your_module:gather`. The function receives the settings, a `secret(name)` lookup, and the current time, and returns `{"yesterday": [...], "today": [...]}`. It must only read. The interface is documented at the top of `src/morning_brief/sources/chat.py`.
+
+## FAQ
+
+**The wizard will not open.** Run `brief setup --no-browser` and open the printed URL on this computer. The server refuses any address other than localhost.
+
+**Doctor says the keychain could not be reached.** Export the named variable in the same environment that runs `brief`, or run the wizard from a logged-in session where the OS keychain is available. Do not put the secret in `config.yaml`.
+
+**Nothing arrives.** The computer may have been asleep, or the job may not see your keychain. Read `~/.morning-brief/brief.log` and run `brief doctor`.
+
+**It arrived twice.** Two schedulers are installed, or something called `brief run --force`. Keep one schedule. The marker for today is `~/.morning-brief/state/sent-YYYY-MM-DD`.
+
+**The time is wrong.** The scheduler uses the computer's local clock. A cloud cron that runs in UTC will be hours off. This program's launchd, cron, and Task Scheduler entries use the local hour and minute.
+
+**The model reply was not JSON.** The program retries once. If it still fails, the HTML is not sent. Lower the temperature, press Test on the model screen, or use the sample writer.
+
+**A recurring meeting is missing.** ICS expansion covers a normal weekly rule. If a calendar is unusual, use the provider's own "secret address in ICS format", which often already expands recurrences.
+
+**Can I change the lens?** Yes. Stoic, Buddhist, Taoist, secular mindfulness, or a custom sentence in `lens.custom_description`.
+
+## Development
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+```
+
+Tests cover config, prompts, topic filtering, HTML rendering, the sample pipeline (including one-send-per-day), calendar parsing, and schedule install. Schedule tests use a fake command runner. They do not touch your real crontab.
+
+## License
+
+Public domain, under the Unlicense. See `LICENSE`.

@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Morning Brief</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div>
+        <p class="eyebrow">Morning Brief</p>
+        <h1>A quiet note for the morning</h1>
+        <p class="lede">Set this up once. Each morning you get one email: yesterday, today, and a short lens. It stays on this computer.</p>
+      </div>
+    </header>
+
+    <nav aria-label="Setup steps">
+      <ul class="steps">
+        <li><button type="button" data-step="basics">1 Basics</button></li>
+        <li><button type="button" data-step="model">2 AI model</button></li>
+        <li><button type="button" data-step="sources">3 Sources</button></li>
+        <li><button type="button" data-step="style">4 Style</button></li>
+        <li><button type="button" data-step="delivery">5 Delivery</button></li>
+        <li><button type="button" data-step="settings">Settings</button></li>
+      </ul>
+    </nav>
+    <p id="status" class="result" role="status"></p>
+
+    <section class="card" id="screen-basics">
+      <h2>Basics</h2>
+      <p class="intro">Who the note is for, and when it should arrive. The time zone is a guess from this computer. Change it if it is wrong.</p>
+      <div class="grid">
+        <div class="field">
+          <label for="name">Name (optional)</label>
+          <input id="name" type="text" autocomplete="nickname" placeholder="Leave blank to stay with you">
+        </div>
+        <div class="field">
+          <label for="timezone">Time zone</label>
+          <input id="timezone" type="text" autocomplete="off" placeholder="America/Chicago">
+        </div>
+        <div class="field">
+          <label for="send_time">Send time</label>
+          <input id="send_time" type="time" value="07:45">
+        </div>
+        <div class="field">
+          <label for="weekend_mode">Weekends</label>
+          <select id="weekend_mode">
+            <option value="light">Light: fewer work items</option>
+            <option value="normal">Same as weekdays</option>
+            <option value="off">Skip the lens extras</option>
+          </select>
+        </div>
+        <div class="field wide">
+          <label>Days</label>
+          <div class="days" id="days">
+            <label><input type="checkbox" value="mon" checked> Mon</label>
+            <label><input type="checkbox" value="tue" checked> Tue</label>
+            <label><input type="checkbox" value="wed" checked> Wed</label>
+            <label><input type="checkbox" value="thu" checked> Thu</label>
+            <label><input type="checkbox" value="fri" checked> Fri</label>
+            <label><input type="checkbox" value="sat" checked> Sat</label>
+            <label><input type="checkbox" value="sun" checked> Sun</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="recipient">Your email address</label>
+          <input id="recipient" type="text" autocomplete="email" placeholder="you@example.com">
+          <p class="help">The brief is only sent to you. It will not go to anyone else.</p>
+        </div>
+        <div class="field">
+          <label for="footer">Footer line</label>
+          <input id="footer" type="text">
+        </div>
+      </div>
+      <div class="actions">
+        <span></span>
+        <button class="primary" type="button" data-next="model">Continue</button>
+      </div>
+    </section>
+
+    <section class="card" id="screen-model" hidden>
+      <h2>AI model</h2>
+      <p class="intro">Any chat model works. Use a hosted provider, or a model running on this computer. The sample writer needs no key and is enough to preview the email.</p>
+      <div class="grid">
+        <div class="field">
+          <label for="llm_provider">Provider</label>
+          <select id="llm_provider">
+            <option value="sample">Sample writer (no key)</option>
+            <option value="openai_compatible">OpenAI-compatible, including a custom base URL</option>
+            <option value="anthropic">Anthropic</option>
+            <option value="google">Google</option>
+            <option value="ollama">Ollama on this computer</option>
+          </select>
+        </div>
+        <div class="field" data-provider="openai_compatible ollama">
+          <label for="llm_base_url">Base URL</label>
+          <input id="llm_base_url" type="url" placeholder="https://api.openai.com/v1">
+          <p class="help">For a compatible host, use the URL that ends in /v1. For Ollama, http://127.0.0.1:11434 is the usual address.</p>
+        </div>
+        <div class="field" data-provider="openai_compatible anthropic google ollama">
+          <label for="llm_model">Model</label>
+          <input id="llm_model" type="text" list="model_list" placeholder="model name">
+          <datalist id="model_list"></datalist>
+        </div>
+        <div class="field" data-provider="openai_compatible anthropic google">
+          <label for="llm_key">API key</label>
+          <input id="llm_key" type="password" autocomplete="off" placeholder="Type the key here">
+          <p class="secret" id="secret-BRIEF_LLM_API_KEY"></p>
+          <p class="help">The key is stored in the OS keychain. It is not written to config.yaml, and it is not shown again.</p>
+        </div>
+        <div class="field">
+          <label for="llm_temperature">Temperature</label>
+          <input id="llm_temperature" type="number" min="0" max="1" step="0.1">
+        </div>
+      </div>
+      <div class="inline" style="margin-top:14px">
+        <button class="quiet" type="button" id="save_llm_key" data-provider="openai_compatible anthropic google">Save key</button>
+        <button class="secondary" type="button" id="load_models">Load models</button>
+        <button class="secondary" type="button" id="test_llm">Test</button>
+      </div>
+      <p id="model_result" class="result" role="status"></p>
+      <div class="actions">
+        <button class="secondary" type="button" data-next="basics">Back</button>
+        <button class="primary" type="button" data-next="sources">Continue</button>
+      </div>
+    </section>
+
+    <section class="card" id="screen-sources" hidden>
+      <h2>Sources</h2>
+      <p class="intro">Each source is read only. If one fails, the brief is built from the rest. Sample data is used until you connect something.</p>
+
+      <div class="source">
+        <h3>Calendar</h3>
+        <label class="checkline"><input id="cal_enabled" type="checkbox"> Include calendar</label>
+        <p class="help">The simplest path is a secret ICS link from your calendar settings. Anyone with that link can read the calendar, so paste it here. Google and Microsoft also work with a read-only token if you already have one.</p>
+        <div class="grid">
+          <div class="field">
+            <label for="cal_type">Connection</label>
+            <select id="cal_type">
+              <option value="sample">Sample data</option>
+              <option value="ics">Secret ICS link</option>
+              <option value="ics_file">ICS file on this computer</option>
+              <option value="caldav">CalDAV</option>
+              <option value="google">Google Calendar token</option>
+              <option value="microsoft">Microsoft calendar token</option>
+            </select>
+          </div>
+          <div class="field" data-calendar="ics">
+            <label for="cal_ics">Secret ICS link</label>
+            <input id="cal_ics" type="password" autocomplete="off">
+            <p class="secret" id="secret-BRIEF_CAL_ICS_URL"></p>
+          </div>
+          <div class="field" data-calendar="ics_file">
+            <label for="cal_file">Path to .ics file</label>
+            <input id="cal_file" type="text" placeholder="~/calendar.ics">
+          </div>
+          <div class="field" data-calendar="caldav">
+            <label for="caldav_url">CalDAV URL</label>
+            <input id="caldav_url" type="url">
+          </div>
+          <div class="field" data-calendar="caldav">
+            <label for="caldav_user">CalDAV user</label>
+            <input id="caldav_user" type="text" autocomplete="off">
+          </div>
+          <div class="field" data-calendar="caldav">
+            <label for="caldav_password">CalDAV password</label>
+            <input id="caldav_password" type="password" autocomplete="off">
+            <p class="secret" id="secret-BRIEF_CALDAV_PASSWORD"></p>
+          </div>
+          <div class="field" data-calendar="google">
+            <label for="cal_google">Read-only Google token</label>
+            <input id="cal_google" type="password" autocomplete="off">
+            <p class="secret" id="secret-BRIEF_GOOGLE_TOKEN"></p>
+          </div>
+          <div class="field" data-calendar="microsoft">
+            <label for="cal_ms">Read-only Microsoft token</label>
+            <input id="cal_ms" type="password" autocomplete="off">
+            <p class="secret" id="secret-BRIEF_MICROSOFT_TOKEN"></p>
+          </div>
+        </div>
+        <div class="inline" style="margin-top:10px">
+          <button class="quiet" type="button" data-calendar="ics" data-save-secret="BRIEF_CAL_ICS_URL" data-input="cal_ics">Save link</button>
+          <button class="quiet" type="button" data-calendar="caldav" data-save-secret="BRIEF_CALDAV_USER" data-input="caldav_user">Save CalDAV user</button>
+          <button class="quiet" type="button" data-calendar="caldav" data-save-secret="BRIEF_CALDAV_PASSWORD" data-input="caldav_password">Save CalDAV password</button>
+          <button class="quiet" type="button" data-calendar="google" data-save-secret="BRIEF_GOOGLE_TOKEN" data-input="cal_google">Save Google token</button>
+          <button class="quiet" type="button" data-calendar="microsoft" data-save-secret="BRIEF_MICROSOFT_TOKEN" data-input="cal_ms">Save Microsoft token</button>
+          <button class="secondary" type="button" data-test-source="calendar">Test calendar</button>
+        </div>
+        <p id="result-calendar" class="result" role="status"></p>
+      </div>
+
+      <div class="source">
+        <h3>Email</h3>
+        <label class="checkline"><input id="email_enabled" type="checkbox"> Include email</label>
+        <p class="help">IMAP with an app password is the simplest path. Turn on 2-step verification first if your provider asks for it. Prefer a password that can only read mail. Gmail and Microsoft Graph work if you already have a read-only token.</p>
+        <div class="grid">
+          <div class="field">
+            <label for="email_type">Connection</label>
+            <select id="email_type">
+              <option value="sample">Sample data</option>
+              <option value="imap">IMAP</option>
+              <option value="gmail">Gmail token</option>
+              <option value="graph">Microsoft Graph token</option>
+            </select>
+          </div>
+          <div class="field" data-email="imap">
+            <label for="email_host">IMAP host</label>
+            <input id="email_host" type="text" placeholder="imap.example.com">
+          </div>
+          <div class="field" data-email="imap">
+            <label for="email_port">Port</label>
+            <input id="email_port" type="number" value="993">
+          </div>
+          <div class="field" data-email="imap">
+            <label for="email_user">IMAP user</label>
+            <input id="email_user" type="text" autocomplete="off">
+            <p class="secret" id="secret-BRIEF_IMAP_USER"></p>
+          </div>
+          <div class="field" data-email="imap">
+            <label for="email_password">IMAP password</label>
+            <input id="email_password" type="password" autocomplete="off">
+            <p class="secret" id="secret-BRIEF_IMAP_PASSWORD"></p>
+          </div>
+          <div class="field" data-email="imap">
+            <label for="email_folders">Folders</label>
+            <input id="email_folders" type="text" placeholder="INBOX, Sent">
+          </div>
+          <div class="field" data-email="gmail">
+            <label for="email_google">Gmail token</label>
+            <input id="email_google" type="password" autocomplete="off">
+            <p class="help">Saved as the same Google token used for calendar, if you use both.</p>
+          </div>
+          <div class="field" data-email="graph">
+            <label for="email_ms">Microsoft mail token</label>
+            <input id="email_ms" type="password" autocomplete="off">
+          </div>
+        </div>
+        <div class="inline" style="margin-top:10px">
+          <button class="quiet" type="button" data-email="imap" data-save-secret="BRIEF_IMAP_USER" data-input="email_user">Save user</button>
+          <button class="quiet" type="button" data-email="imap" data-save-secret="BRIEF_IMAP_PASSWORD" data-input="email_password">Save password</button>
+          <button class="quiet" type="button" data-email="gmail" data-save-secret="BRIEF_GOOGLE_TOKEN" data-input="email_google">Save Gmail token</button>
+          <button class="quiet" type="button" data-email="graph" data-save-secret="BRIEF_MICROSOFT_TOKEN" data-input="email_ms">Save Graph token</button>
+          <button class="secondary" type="button" data-test-source="email">Test email</button>
+        </div>
+        <p id="result-email" class="result" role="status"></p>
+      </div>
+
+      <div class="source">
+        <h3>Tasks and notes</h3>
+        <label class="checkline"><input id="tasks_enabled" type="checkbox"> Include tasks</label>
+        <p class="help">Point at a folder of Markdown or text files that use "- [ ]" tasks, or at a todo.txt file. Open items due soon become loose ends.</p>
+        <div class="grid">
+          <div class="field">
+            <label for="tasks_type">Kind</label>
+            <select id="tasks_type">
+              <option value="sample">Sample data</option>
+              <option value="markdown_folder">Markdown folder</option>
+              <option value="todo_txt">todo.txt</option>
+              <option value="json_file">JSON file</option>
+              <option value="csv_file">CSV file</option>
+            </select>
+          </div>
+          <div class="field" data-tasks="markdown_folder todo_txt json_file csv_file">
+            <label for="tasks_path">Path</label>
+            <input id="tasks_path" type="text" placeholder="~/Notes/tasks">
+          </div>
+        </div>
+        <div class="inline" style="margin-top:10px">
+          <button class="secondary" type="button" data-test-source="tasks">Test tasks</button>
+        </div>
+        <p id="result-tasks" class="result" role="status"></p>
+      </div>
+
+      <div class="source">
+        <h3>Chat (optional)</h3>
+        <label class="checkline"><input id="chat_enabled" type="checkbox"> Include chat</label>
+        <p class="help">Leave this off unless you want it. You can point at an exported JSON file of messages. A live chat service is a small adapter: set the import path documented in the chat module. The adapter may only read.</p>
+        <div class="grid">
+          <div class="field">
+            <label for="chat_type">Kind</label>
+            <select id="chat_type">
+              <option value="export_file">Export file</option>
+              <option value="api">Adapter</option>
+            </select>
+          </div>
+          <div class="field" data-chat="export_file">
+            <label for="chat_path">Export path</label>
+            <input id="chat_path" type="text" placeholder="~/chat-export.json">
+          </div>
+          <div class="field" data-chat="api">
+            <label for="chat_adapter">Adapter</label>
+            <input id="chat_adapter" type="text" placeholder="my_module:gather">
+          </div>
+          <div class="field" data-chat="api">
+            <label for="chat_token">API token</label>
+            <input id="chat_token" type="password" autocomplete="off">
+            <p class="secret" id="secret-BRIEF_CHAT_TOKEN"></p>
+          </div>
+        </div>
+        <div class="inline" style="margin-top:10px">
+          <button class="quiet" type="button" data-chat="api" data-save-secret="BRIEF_CHAT_TOKEN" data-input="chat_token">Save token</button>
+          <button class="secondary" type="button" data-test-source="chat">Test chat</button>
+        </div>
+        <p id="result-chat" class="result" role="status"></p>
+      </div>
+
+      <div class="actions">
+        <button class="secondary" type="button" data-next="model">Back</button>
+        <button class="primary" type="button" data-next="style">Continue</button>
+      </div>
+    </section>
+
+    <section class="card" id="screen-style" hidden>
+      <h2>Style</h2>
+      <p class="intro">The lens is Stoic unless you choose another. The preview uses your current sources, or the sample day if nothing is connected.</p>
+      <div class="grid">
+        <div class="field">
+          <label for="tradition">Lens</label>
+          <select id="tradition">
+            <option value="stoic">Stoic</option>
+            <option value="buddhist">Buddhist</option>
+            <option value="taoist">Taoist</option>
+            <option value="mindfulness">Secular mindfulness</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="length">Length</label>
+          <select id="length">
+            <option value="short">Short</option>
+            <option value="medium">Medium</option>
+            <option value="long">Long</option>
+          </select>
+        </div>
+        <div class="field wide" data-tradition="custom">
+          <label for="custom_description">Your lens, in a sentence or two</label>
+          <textarea id="custom_description"></textarea>
+        </div>
+        <div class="field wide">
+          <label for="tone">Tone</label>
+          <input id="tone" type="text">
+        </div>
+        <div class="field">
+          <label for="practices_count">Practices</label>
+          <input id="practices_count" type="number" min="1" max="8">
+        </div>
+        <div class="field">
+          <label class="checkline"><input id="minimal_data" type="checkbox"> Minimal data (titles only, no message text)</label>
+        </div>
+        <div class="field">
+          <label for="growth_areas">Growth areas, one per line</label>
+          <textarea id="growth_areas"></textarea>
+        </div>
+        <div class="field">
+          <label for="exclude_topics">Excluded topics, one per line</label>
+          <textarea id="exclude_topics"></textarea>
+          <p class="help">These are removed before anything is sent to a model, and the model is told not to mention them.</p>
+        </div>
+        <div class="field wide">
+          <label for="exclude_senders">Excluded senders, one per line</label>
+          <textarea id="exclude_senders" placeholder="newsletter@example.com"></textarea>
+        </div>
+      </div>
+      <div class="inline" style="margin-top:14px">
+        <button class="secondary" type="button" id="refresh_preview">Refresh preview</button>
+        <button class="quiet" type="button" id="preview_sample">Preview with sample data</button>
+      </div>
+      <p id="preview_status" class="result" role="status"></p>
+      <iframe class="preview" id="preview" title="Brief preview"></iframe>
+      <div class="actions">
+        <button class="secondary" type="button" data-next="sources">Back</button>
+        <button class="primary" type="button" data-next="delivery">Continue</button>
+      </div>
+    </section>
+
+    <section class="card" id="screen-delivery" hidden>
+      <h2>Delivery</h2>
+      <p class="intro">Send the brief only to yourself, through SMTP or a mail API that accepts a JSON post. Then turn on the daily job for this operating system.</p>
+      <div class="grid">
+        <div class="field">
+          <label for="delivery_method">Method</label>
+          <select id="delivery_method">
+            <option value="smtp">SMTP</option>
+            <option value="http">Mail API (JSON post)</option>
+          </select>
+        </div>
+        <div class="field" data-delivery="smtp">
+          <label for="smtp_host">SMTP host</label>
+          <input id="smtp_host" type="text" placeholder="smtp.example.com">
+        </div>
+        <div class="field" data-delivery="smtp">
+          <label for="smtp_port">Port</label>
+          <input id="smtp_port" type="number" value="587">
+          <p class="help">587 with STARTTLS is the usual choice. Use 465 with SSL if your provider asks for it.</p>
+        </div>
+        <div class="field" data-delivery="smtp">
+          <label class="checkline"><input id="smtp_starttls" type="checkbox" checked> STARTTLS</label>
+          <label class="checkline"><input id="smtp_ssl" type="checkbox"> SSL (port 465)</label>
+        </div>
+        <div class="field" data-delivery="smtp">
+          <label for="smtp_user">SMTP user</label>
+          <input id="smtp_user" type="text" autocomplete="off">
+          <p class="secret" id="secret-BRIEF_SMTP_USER"></p>
+        </div>
+        <div class="field" data-delivery="smtp">
+          <label for="smtp_password">SMTP password</label>
+          <input id="smtp_password" type="password" autocomplete="off">
+          <p class="secret" id="secret-BRIEF_SMTP_PASSWORD"></p>
+          <p class="help">Use an app password if your provider requires one. It stays in the keychain.</p>
+        </div>
+        <div class="field" data-delivery="http">
+          <label for="http_url">Mail API URL</label>
+          <input id="http_url" type="url" placeholder="https://mail.example.com/send">
+          <p class="help">The post body is JSON with to, from, subject, html, and text. A bearer token is optional.</p>
+        </div>
+        <div class="field" data-delivery="http">
+          <label for="http_token">Mail API token</label>
+          <input id="http_token" type="password" autocomplete="off">
+          <p class="secret" id="secret-BRIEF_MAIL_API_TOKEN"></p>
+        </div>
+        <div class="field">
+          <label for="from_address">From address</label>
+          <input id="from_address" type="text" autocomplete="email" placeholder="you@example.com">
+          <p class="help">This must be your own address, the same one that receives the brief.</p>
+        </div>
+      </div>
+        <div class="inline" style="margin-top:14px">
+        <button class="quiet" type="button" data-delivery="smtp" data-save-secret="BRIEF_SMTP_USER" data-input="smtp_user">Save SMTP user</button>
+        <button class="quiet" type="button" data-delivery="smtp" data-save-secret="BRIEF_SMTP_PASSWORD" data-input="smtp_password">Save SMTP password</button>
+        <button class="quiet" type="button" data-delivery="http" data-save-secret="BRIEF_MAIL_API_TOKEN" data-input="http_token">Save API token</button>
+        <button class="secondary" type="button" id="send_test">Send test</button>
+      </div>
+      <p id="delivery_result" class="result" role="status"></p>
+      <div class="inline" style="margin-top:8px">
+        <button class="primary" type="button" id="schedule_on">Turn on daily</button>
+        <button class="secondary" type="button" id="schedule_off">Turn off</button>
+      </div>
+      <p id="schedule_result" class="result" role="status"></p>
+      <div class="actions">
+        <button class="secondary" type="button" data-next="style">Back</button>
+        <button class="primary" type="button" data-next="settings">Finish</button>
+      </div>
+    </section>
+
+    <section class="card" id="screen-settings" hidden>
+      <h2>Settings</h2>
+      <p class="intro">The same checks the doctor command runs, plus the log and a way to send now. Edit any earlier screen from the steps above. You can also edit config.yaml by hand.</p>
+      <p class="help" id="config_path"></p>
+      <div class="inline" style="margin:12px 0">
+        <button class="secondary" type="button" id="run_doctor">Run doctor</button>
+        <button class="secondary" type="button" id="send_now">Send now</button>
+        <button class="quiet" type="button" id="dry_now">Dry run</button>
+      </div>
+      <p id="settings_result" class="result" role="status"></p>
+      <div id="doctor"></div>
+      <h3>Recent log</h3>
+      <pre class="log" id="log">No log lines yet.</pre>
+      <h3>Copies on this computer</h3>
+      <div class="history" id="history"></div>
+      <iframe class="preview" id="archive_view" title="Saved brief" hidden></iframe>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
