@@ -192,7 +192,18 @@ def _connections(cfg: dict, secret, now) -> list[Check]:
             )
         )
     else:
-        key_name = (cfg.get("llm") or {}).get("api_key_env") or "BRIEF_LLM_API_KEY"
+        llm = cfg.get("llm") or {}
+        key_name = llm.get("api_key_env") or "BRIEF_LLM_API_KEY"
+        model_name = str(llm.get("model") or "").strip()
+        if not model_name:
+            checks.append(
+                Check(
+                    "llm_model",
+                    "error",
+                    "No model is selected.",
+                    "On the AI screen, pick a model from the list, or choose Custom and type the model id.",
+                )
+            )
         if provider != "ollama" and secret_source(key_name) == "missing":
             checks.append(
                 Check(
@@ -202,7 +213,7 @@ def _connections(cfg: dict, secret, now) -> list[Check]:
                     "Open the wizard, go to AI model, and type the key there. Do not paste it into chat.",
                 )
             )
-        else:
+        elif model_name:
             try:
                 summary = test_model(cfg, secret=secret)
                 checks.append(Check("llm", "ok", summary))
@@ -212,7 +223,7 @@ def _connections(cfg: dict, secret, now) -> list[Check]:
                         "llm",
                         "error",
                         str(exc),
-                        "Check the provider, base URL, model name, and key on the AI screen, then press Test.",
+                        "Check the provider, base URL, model, and key on the AI screen, then press Test.",
                     )
                 )
     for name in ("calendar", "email", "tasks", "chat"):

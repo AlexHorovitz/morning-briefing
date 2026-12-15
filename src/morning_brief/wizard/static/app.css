@@ -162,12 +162,15 @@ input:focus, select:focus, textarea:focus {
   font-size: 22px;
 }
 
-.actions, .inline {
+.actions, .inline, .model-row {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
 }
+
+.model-row select { flex: 1; width: auto; min-width: 0; }
+.model-row button { flex: none; }
 
 .actions { margin-top: 18px; justify-content: space-between; }
 
