@@ -162,6 +162,20 @@ input:focus, select:focus, textarea:focus {
   font-size: 22px;
 }
 
+.guide {
+  margin: 8px 0 12px;
+  padding-left: 1.2em;
+}
+
+.guide li { margin: 4px 0; }
+
+.signed-in { margin: 8px 0; }
+
+.manual-url {
+  word-break: break-all;
+  font-size: 13px;
+}
+
 .actions, .inline, .model-row {
   display: flex;
   flex-wrap: wrap;

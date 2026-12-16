@@ -48,9 +48,9 @@ Give the macOS and Linux launchers execute permission once (`chmod +x` on the fi
 
 1. **Basics.** Your name is optional. The time zone is guessed from this computer. Pick a send time and the days you want mail.
 2. **AI model.** Leave the sample writer on if you only want to look. Otherwise pick a provider, type the API key into the field, and pick a model from the dropdown. Refresh asks that provider for its model list. Until a key is saved, or if the provider does not answer, the list is a short default and the page says so. Choose Custom to type a model id that is not listed. Then press Test. The key goes to the OS keychain.
-3. **Sources.** Leave sample data on, or connect a calendar, mailbox, and task list. Each card has Connect and Test. Chat is optional.
+3. **Sources.** Leave sample data on, or connect a calendar, mailbox, and task list. Google and Microsoft use Sign in with Google and Sign in with Microsoft. Other providers keep an ICS link, CalDAV, or IMAP. Chat is optional.
 4. **Style.** Pick a lens, tone, and length. The preview is a real brief from current data, or from the built-in sample day if nothing is connected.
-5. **Delivery.** Enter SMTP settings (or a mail API URL), press Send test, then Turn on daily. Turn off removes the schedule.
+5. **Delivery.** Enter SMTP settings, or choose Send with Google or Send with Microsoft after you turn that option on under Sources, or use a mail API URL. Press Send test, then Turn on daily. Turn off removes the schedule.
 
 After that, the same page is a settings screen: doctor results, the log, saved copies, and Send now.
 
@@ -78,7 +78,7 @@ AI model. Provider, key, model, and a test.
 
 ![AI model screen](docs/screenshots/02-model.png)
 
-Sources. Calendar, email, tasks, and optional chat.
+Sources. Sign in with Google or Microsoft, or connect another calendar and mailbox.
 
 ![Sources screen](docs/screenshots/03-sources.png)
 
@@ -86,7 +86,7 @@ Style. Lens, tone, and a live preview.
 
 ![Style screen with preview](docs/screenshots/04-style.png)
 
-Delivery. SMTP or a mail API, a test send, and the daily schedule.
+Delivery. SMTP, Google, Microsoft, or a mail API, a test send, and the daily schedule.
 
 ![Delivery screen](docs/screenshots/05-delivery.png)
 
@@ -145,12 +145,37 @@ Secrets are named in config and stored by those names:
 | `BRIEF_IMAP_USER` / `BRIEF_IMAP_PASSWORD` | IMAP |
 | `BRIEF_SMTP_USER` / `BRIEF_SMTP_PASSWORD` | SMTP |
 | `BRIEF_MAIL_API_TOKEN` | A mail API |
-| `BRIEF_GOOGLE_TOKEN` | Google calendar or Gmail, read only |
-| `BRIEF_MICROSOFT_TOKEN` | Microsoft calendar or mail, read only |
+| `BRIEF_GOOGLE_REFRESH_TOKEN` | Google sign-in. The wizard stores this. Do not paste it. |
+| `BRIEF_GOOGLE_CLIENT_SECRET` | The Desktop app client secret. Not confidential, but it still stays in the keychain. |
+| `BRIEF_MICROSOFT_REFRESH_TOKEN` | Microsoft sign-in. The wizard stores this. Do not paste it. |
 | `BRIEF_CALDAV_USER` / `BRIEF_CALDAV_PASSWORD` | CalDAV |
 | `BRIEF_CHAT_TOKEN` | A chat adapter, if you add one |
 
 Lookup order: the environment variable, then the OS keychain (Python `keyring`, service name `morning-brief`). Ollama on this computer does not need a key.
+
+## Sign in with Google or Microsoft
+
+The wizard does not ask you to paste an app password or an access token for Gmail, Google Calendar, Outlook mail, or Outlook calendar. You create your own OAuth client (this program does not ship one), paste the client ID into Sources, and press Sign in. The browser opens the provider's consent page. The redirect comes back to `http://127.0.0.1` on a random port, on this computer. A refresh token is stored in the OS keychain. Each run refreshes the access token. If that refresh fails, `brief doctor` and the daily run say to reconnect in the wizard.
+
+Over SSH, or anywhere no browser can open, start with `brief setup --no-browser`. Microsoft then uses a device code: the wizard prints a page and a code. Google prints an address to open. The Google browser has to be able to reach this computer's loopback port (or an SSH port forward).
+
+### Google
+
+1. In Google Cloud console, create a project and enable the Gmail API and the Google Calendar API.
+2. OAuth consent screen: External, Publishing status Testing, and add your own Google account as a test user.
+3. Create an OAuth client ID of type Desktop app. You do not register a redirect URL. Desktop clients accept `http://127.0.0.1` with any port.
+4. Paste the client ID into the wizard. Paste the client secret into the secret field and press Save secret. The secret is the one Google shows for a Desktop client. It is not a confidential server secret, and it still does not belong in `config.yaml` or in chat.
+
+Read scopes are Gmail readonly and Calendar readonly. `gmail.send` is requested only if you turn on Send the brief from this account (or choose Send with Google) and sign in again.
+
+### Microsoft
+
+1. In Microsoft Entra, App registrations, choose New registration. Supported account types: accounts in any organizational directory and personal Microsoft accounts. That matches tenant `common`.
+2. Under Authentication, add the Mobile and desktop applications platform. Add the redirect URI `http://localhost`. Also add `http://127.0.0.1/callback` if the consent page says the redirect does not match. Turn on Allow public client flows. Do not create a client secret.
+3. API permissions: delegated Microsoft Graph `Mail.Read`, `Calendars.Read`, and `offline_access`. Add `Mail.Send` only if this account will send the brief.
+4. Paste the Application (client) ID into the wizard. Leave tenant as `common` unless the app is limited to one directory.
+
+IMAP, CalDAV, and secret ICS links are unchanged for other providers. SMTP stays the default way to send.
 
 Supported model providers: `sample`, `openai_compatible` (any base URL that speaks the chat completions API), `anthropic`, `google`, and `ollama`.
 
@@ -162,7 +187,7 @@ Quotes default to a curated list shipped with the program, copied exactly, with 
 2. `exclude_topics` and `exclude_senders` are applied in code before the model call, and the model is told not to mention those topics. A matching sentence in the finished text is dropped too. The email does not say which topic was removed.
 3. `minimal_data: true` sends titles, times, and senders only. Message bodies and snippets are left out.
 4. Logs record time, status, and counts. They do not record the brief, message text, or secrets.
-5. Source access should be read only where the provider allows it: a secret ICS link, a read-only IMAP password, read scopes on an API.
+5. Source access should be read only where the provider allows it: a secret ICS link, a read-only IMAP password, or the read scopes from Google and Microsoft sign-in. Sending the brief from that account is optional and adds only the send scope.
 6. Archived HTML stays on this computer, in `~/.morning-brief/archive`, mode `0600` when the system allows it.
 7. One local date gets one send. A marker file blocks a second send the same day. `brief run --force` overrides that. A lock also stops two overlapping runs from both sending.
 8. Schedule times in the model output are kept only when that time appears in the calendar input.

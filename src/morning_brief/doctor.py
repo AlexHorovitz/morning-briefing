@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from morning_brief.config import placeholder_address, placeholder_host
-from morning_brief.delivery import assert_self_only, test_smtp
+from morning_brief.delivery import assert_self_only, sending_identity, test_smtp
 from morning_brief.errors import BriefError
 from morning_brief.llm import test_model
 from morning_brief.paths import archive_dir, display_path, log_file, state_dir
@@ -62,6 +62,7 @@ def run_doctor(
                 "Run brief doctor without --offline to test the model, sources, and mail.",
             )
         )
+        checks.extend(_oauth_problem_checks(cfg, secret))
     else:
         checks.extend(_connections(cfg, secret, now))
     errors = sum(1 for check in checks if check.severity == "error")
@@ -241,6 +242,12 @@ def _connections(cfg: dict, secret, now) -> list[Check]:
                 )
             )
             continue
+        blocked = _oauth_problem_checks(cfg, secret)
+        blocked_ids = {item.id: item for item in blocked}
+        source_id = f"source_{name}"
+        if source_id in blocked_ids:
+            checks.append(blocked_ids[source_id])
+            continue
         try:
             summary = test_source(name, cfg, now or _now(cfg), secret)
             checks.append(Check(f"source_{name}", "ok", summary))
@@ -250,11 +257,24 @@ def _connections(cfg: dict, secret, now) -> list[Check]:
                     f"source_{name}",
                     "error",
                     str(exc),
-                    f"Use Connect and Test on the {name} card. You can also turn that source off and still get a brief.",
+                    _oauth_fix(str(exc), name),
                 )
             )
     method = ((cfg.get("delivery") or {}).get("method") or "smtp").lower()
-    if method == "http":
+    if method in {"google", "microsoft"}:
+        delivery_block = next((item for item in _oauth_problem_checks(cfg, secret) if item.id == "delivery"), None)
+        if delivery_block is not None:
+            checks.append(delivery_block)
+        else:
+            try:
+                from morning_brief.oauth import access_token
+
+                access_token(method, cfg, secret)
+                email = sending_identity(cfg)
+                checks.append(Check("delivery", "ok", f"Ready to send from {email}."))
+            except BriefError as exc:
+                checks.append(Check("delivery", "error", str(exc), _oauth_fix(str(exc), "delivery")))
+    elif method == "http":
         url = (((cfg.get("delivery") or {}).get("http") or {}).get("url") or "").strip()
         if not url:
             checks.append(
@@ -301,6 +321,40 @@ def _connections(cfg: dict, secret, now) -> list[Check]:
             )
         )
     return checks
+
+
+def _oauth_problem_checks(cfg: dict, secret) -> list[Check]:
+    from morning_brief.oauth import account_problem, delivery_problem, provider_for_source
+
+    checks = []
+    for name in ("calendar", "email"):
+        settings = (cfg.get("sources") or {}).get(name) or {}
+        if not settings.get("enabled"):
+            continue
+        if (settings.get("type") or "sample") == "sample":
+            continue
+        provider = provider_for_source(name, settings)
+        if not provider:
+            continue
+        problem = account_problem(cfg, provider, secret)
+        if problem:
+            checks.append(Check(f"source_{name}", "error", problem, _oauth_fix(problem, name)))
+    problem = delivery_problem(cfg, secret)
+    if problem:
+        checks.append(Check("delivery", "error", problem, _oauth_fix(problem, "delivery")))
+    return checks
+
+
+def _oauth_fix(message: str, name: str) -> str:
+    if message.startswith("Reconnect your"):
+        return "Open the wizard, go to Sources, and press Reconnect."
+    if message.startswith("Save the Google client secret"):
+        return "On Sources, paste the Google client secret and press Save secret. Do not paste it into chat."
+    if message.startswith("Add your"):
+        return "On Sources, paste the OAuth client ID from the provider console, then press Sign in."
+    if name == "delivery":
+        return "On Sources, sign in again and allow sending, or switch delivery back to SMTP."
+    return f"Use Connect and Test on the {name} card. You can also turn that source off and still get a brief."
 
 
 def _ready(cfg: dict, checks: list[Check]) -> bool:

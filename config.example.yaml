@@ -19,7 +19,7 @@ sources:
     type: sample          # sample | ics | ics_file | caldav | google | microsoft
     url_env: BRIEF_CAL_ICS_URL
     file: ""
-    token_env: BRIEF_GOOGLE_TOKEN
+    token_env: BRIEF_GOOGLE_TOKEN   # ignored. Google uses the accounts section.
     user_env: BRIEF_CALDAV_USER
     password_env: BRIEF_CALDAV_PASSWORD
     caldav_url: ""
@@ -32,7 +32,7 @@ sources:
     starttls: false
     user_env: BRIEF_IMAP_USER
     password_env: BRIEF_IMAP_PASSWORD
-    token_env: BRIEF_GOOGLE_TOKEN
+    token_env: BRIEF_GOOGLE_TOKEN   # ignored. Gmail uses the accounts section.
     folders: ["INBOX", "Sent"]
     max_messages: 60
     fields: [from, to, subject, snippet]
@@ -79,8 +79,21 @@ llm:
   temperature: 0.4
   max_output_tokens: 2000
 
+accounts:
+  google:
+    client_id: ""         # Desktop app client ID from Google Cloud. Not a secret.
+    email: ""             # filled in when you sign in
+    send: false           # true asks for gmail.send so this account can send the brief
+    scopes: []
+  microsoft:
+    client_id: ""         # Entra application (client) ID. Public client, no secret.
+    tenant: common        # common | organizations | consumers | a directory id
+    email: ""
+    send: false           # true asks for Mail.Send
+    scopes: []
+
 delivery:
-  method: smtp            # smtp | http
+  method: smtp            # smtp | google | microsoft | http
   http:
     url: ""
     token_env: BRIEF_MAIL_API_TOKEN

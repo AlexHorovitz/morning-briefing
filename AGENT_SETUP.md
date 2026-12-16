@@ -4,8 +4,9 @@ You are a coding assistant (Cursor, Claude Code, Copilot, Codex, or anything sim
 
 ## Hard rules
 
-- Never ask the owner to paste an API key, password, token, app password, or private calendar link into the chat.
+- Never ask the owner to paste an API key, password, token, app password, refresh token, client secret, authorization code, or private calendar link into the chat.
 - They type secrets into the local wizard. The wizard stores them in the OS keychain.
+- Google and Microsoft sign-in is a button in the wizard. Tell the owner to click Sign in with Google or Sign in with Microsoft and finish the provider's page themselves. Do not complete that page for them. Do not ask them to paste the code, the refresh token, or the client secret here.
 - Do not write secrets into `config.yaml`, `.env`, the log, source files, commit messages, or screenshots.
 - Do not put a secret on a command line. Command lines end up in shell history.
 - If a check needs a secret that is missing, tell the owner which wizard field to fill, then wait. Read the result with `brief doctor --json`. Do not ask them to show you the value.
@@ -49,6 +50,8 @@ brief setup --no-browser
 
 The URL looks like `http://127.0.0.1:8734`. It only answers on this computer. Tell the owner to keep that terminal running while you walk the screens.
 
+If that is over SSH, Microsoft sign-in prints a device-code page and a short code on the Sources screen. Google prints an address. The human opens it. The Google redirect stays on this computer (`http://127.0.0.1` with a random port), so their browser has to reach that port, or they forward the port over SSH. You still do not paste the code into the chat. They finish the provider page themselves.
+
 If port 8734 is taken, the program tries the next ports and prints the one it bound.
 
 ## 3. Walk the five screens
@@ -76,8 +79,11 @@ Stay with the owner. They type. You explain the field and what "good" looks like
 
 For each source they want, they check the box, pick a type, connect, and press Test.
 
-- Calendar: a secret ICS link is the simplest. They paste it into the link field and press Save link. Google and Microsoft are optional token fields. A local `.ics` file path is not a secret.
-- Email: IMAP host, port `993`, user, and an app password. They save the user and password in the wizard. Gmail and Microsoft Graph are optional if they already have a read-only token.
+- Google: they create a Desktop app OAuth client (Testing mode, and their own Google account as a test user), paste the client ID, save the client secret in the wizard, and click Sign in with Google. You wait. You do not open the consent page for them.
+- Microsoft: they register a public client in Entra (redirect `http://localhost`, no client secret, tenant `common` unless they use one directory), paste the application ID, and click Sign in with Microsoft. You wait.
+- The steps for both clients are on the Sources screen and in the README. Hand them that, then hand them the button.
+- Calendar for another provider: a secret ICS link is the simplest. They paste it into the link field and press Save link. A local `.ics` file path is not a secret. CalDAV stays a user and password in the wizard.
+- Email for another provider: IMAP host, port `993`, user, and an app password. They save the user and password in the wizard.
 - Tasks: a folder of Markdown files that use `- [ ]`, or a `todo.txt`, JSON, or CSV path.
 - Chat: leave it off unless they have an export file. A live chat API needs an adapter. See `src/morning_brief/sources/chat.py`. Do not invent a token.
 
@@ -93,6 +99,7 @@ Sample data is enough to finish setup and look at the preview. Say so if they wa
 
 - SMTP is the usual path. Host, port `587`, STARTTLS, user, app password, and the from address.
 - The from address must be the same as the recipient, unless they list another of their own addresses in `own_addresses`.
+- Sending from the signed-in Google or Microsoft account is optional. They turn on Send the brief from this account, press Reconnect so the send scope is granted, then on Delivery choose Send with Google or Send with Microsoft. Leave SMTP as it is if they do not want that.
 - They press Send test. You confirm they received it. You do not ask them to forward it to you.
 - A mail API is the other option: a URL that accepts JSON `to`, `from`, `subject`, `html`, and `text`.
 - Turn on daily only after the preview and the test send look right. Turn off removes the job.
@@ -120,9 +127,9 @@ Typical fixes, without handling the secret yourself:
 | Check | What you do |
 |---|---|
 | `llm` missing key | Ask them to type it on the AI screen and press Test. |
-| `source_calendar` | Ask them to save the ICS link, or switch that source back to sample. |
-| `source_email` | Ask them to check host, user, and app password on the email card. |
-| `delivery` | Ask them to check SMTP host, port, and app password. |
+| `source_calendar` | If it says to reconnect, ask them to press Reconnect on Sources. Otherwise ask them to save the ICS link, or switch that source back to sample. |
+| `source_email` | If it says to reconnect, ask them to press Reconnect on Sources. Otherwise ask them to check host, user, and app password on the email card. |
+| `delivery` | If it says to reconnect, ask them to press Reconnect. If they send from that account, they also turn on Send the brief from this account. Otherwise ask them to check SMTP host, port, and app password. |
 | `recipient` | Make recipient and from address the same in the wizard. |
 | `schedule` | Run `brief schedule on` after they agree, or they press Turn on daily. |
 | `quotes` | Clear `quotes.file` if their file is missing. |
