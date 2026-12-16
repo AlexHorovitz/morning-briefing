@@ -29,13 +29,19 @@ _urlopen = urllib.request.urlopen
 
 GOOGLE = "google"
 MICROSOFT = "microsoft"
+GEMINI = "gemini"
+AZURE = "azure"
 GOOGLE_CLIENT_SECRET = "BRIEF_GOOGLE_CLIENT_SECRET"
 GOOGLE_REFRESH = "BRIEF_GOOGLE_REFRESH_TOKEN"
 MICROSOFT_REFRESH = "BRIEF_MICROSOFT_REFRESH_TOKEN"
+GEMINI_REFRESH = "BRIEF_GEMINI_REFRESH_TOKEN"
+AZURE_REFRESH = "BRIEF_AZURE_OPENAI_REFRESH_TOKEN"
 
 RECONNECT = {
     GOOGLE: "Reconnect your Google account in the wizard.",
     MICROSOFT: "Reconnect your Microsoft account in the wizard.",
+    GEMINI: "Reconnect your Google account for Gemini in the wizard.",
+    AZURE: "Reconnect your Microsoft account for Azure OpenAI in the wizard.",
 }
 RECONNECT_SEND = {
     GOOGLE: "Reconnect your Google account in the wizard and allow sending.",
@@ -50,6 +56,8 @@ UNREACHABLE = "The sign-in service could not be reached."
 
 GOOGLE_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 MICROSOFT_SEND_SCOPE = "https://graph.microsoft.com/Mail.Send"
+GEMINI_SCOPE = "https://www.googleapis.com/auth/generative-language"
+AZURE_SCOPE = "https://cognitiveservices.azure.com/.default"
 _GOOGLE_READ = (
     "openid",
     "email",
@@ -62,6 +70,19 @@ _MICROSOFT_READ = (
     "offline_access",
     "https://graph.microsoft.com/Mail.Read",
     "https://graph.microsoft.com/Calendars.Read",
+)
+# generative-language is the Gemini API scope. cloud-platform is not requested:
+# Google's OAuth quickstart pairs it with the retriever sample, and it grants every Cloud API.
+_GEMINI_SCOPES = (
+    "openid",
+    "email",
+    GEMINI_SCOPE,
+)
+_AZURE_SCOPES = (
+    "openid",
+    "email",
+    "offline_access",
+    AZURE_SCOPE,
 )
 _TENANT = (
     r"^(common|organizations|consumers|"
@@ -87,9 +108,25 @@ class TokenHTTPError(Exception):
 
 def normalize_provider(value: str) -> str:
     name = (value or "").strip().lower()
-    if name not in {GOOGLE, MICROSOFT}:
-        raise BriefError("Choose Google or Microsoft.")
+    if name not in {GOOGLE, MICROSOFT, GEMINI, AZURE}:
+        raise BriefError("Choose Google, Microsoft, Gemini, or Azure OpenAI.")
     return name
+
+
+def _google_family(provider: str) -> bool:
+    return provider in {GOOGLE, GEMINI}
+
+
+def _microsoft_family(provider: str) -> bool:
+    return provider in {MICROSOFT, AZURE}
+
+
+def _setup_key(provider: str) -> str:
+    if provider == GEMINI:
+        return GOOGLE
+    if provider == AZURE:
+        return MICROSOFT
+    return provider
 
 
 def reconnect_message(provider: str) -> str:
@@ -119,7 +156,12 @@ def provider_for_source(name: str, settings: dict) -> str | None:
 
 
 def refresh_name(provider: str) -> str:
-    return GOOGLE_REFRESH if normalize_provider(provider) == GOOGLE else MICROSOFT_REFRESH
+    return {
+        GOOGLE: GOOGLE_REFRESH,
+        GEMINI: GEMINI_REFRESH,
+        MICROSOFT: MICROSOFT_REFRESH,
+        AZURE: AZURE_REFRESH,
+    }[normalize_provider(provider)]
 
 
 def make_pkce() -> tuple[str, str]:
@@ -136,6 +178,8 @@ def clear_access_cache() -> None:
 
 def wants_send(cfg: dict, provider: str) -> bool:
     provider = normalize_provider(provider)
+    if provider in {GEMINI, AZURE}:
+        return False
     account = _account(cfg, provider)
     method = ((cfg.get("delivery") or {}).get("method") or "").lower()
     return bool(account.get("send")) or method == provider
@@ -143,6 +187,10 @@ def wants_send(cfg: dict, provider: str) -> bool:
 
 def scopes_for(cfg: dict, provider: str) -> list[str]:
     provider = normalize_provider(provider)
+    if provider == GEMINI:
+        return list(_GEMINI_SCOPES)
+    if provider == AZURE:
+        return list(_AZURE_SCOPES)
     if provider == GOOGLE:
         scopes = list(_GOOGLE_READ)
         if wants_send(cfg, provider):
@@ -200,15 +248,15 @@ def access_token(provider: str, cfg: dict, secret) -> str:
     cached = _cached(provider, refresh)
     if cached:
         return cached
-    account = _account(cfg, provider)
-    client_id = _client_id(str(account.get("client_id") or ""), provider)
-    tenant = _tenant(str(account.get("tenant") or "common")) if provider == MICROSOFT else "common"
+    account = _client_account(cfg, provider)
+    client_id = _client_id(str(account.get("client_id") or ""), _setup_key(provider))
+    tenant = _tenant(str(account.get("tenant") or "common")) if _microsoft_family(provider) else "common"
     fields = {
         "grant_type": "refresh_token",
         "refresh_token": refresh,
         "client_id": client_id,
     }
-    if provider == GOOGLE:
+    if _google_family(provider):
         fields["client_secret"] = (secret(GOOGLE_CLIENT_SECRET) or "").strip()
     else:
         fields["scope"] = " ".join(scopes_for(cfg, provider))
@@ -260,7 +308,7 @@ def authorization_url(
         "code_challenge": challenge,
         "code_challenge_method": "S256",
     }
-    if provider == GOOGLE:
+    if _google_family(provider):
         params["access_type"] = "offline"
         params["prompt"] = "consent"
         if send:
@@ -273,7 +321,7 @@ def authorization_url(
 
 
 def token_endpoint(provider: str, tenant: str = "common") -> str:
-    if normalize_provider(provider) == GOOGLE:
+    if _google_family(normalize_provider(provider)):
         return "https://oauth2.googleapis.com/token"
     return f"https://login.microsoftonline.com/{_tenant(tenant)}/oauth2/v2.0/token"
 
@@ -308,10 +356,10 @@ def begin_sign_in(
     if previous is not None:
         previous.cancel()
     scopes = scopes_for(cfg, provider)
-    account = _account(cfg, provider)
-    client_id = _client_id(str(account.get("client_id") or ""), provider)
-    tenant = _tenant(str(account.get("tenant") or "common")) if provider == MICROSOFT else "common"
-    if provider == MICROSOFT and headless:
+    account = _client_account(cfg, provider)
+    client_id = _client_id(str(account.get("client_id") or ""), _setup_key(provider))
+    tenant = _tenant(str(account.get("tenant") or "common")) if _microsoft_family(provider) else "common"
+    if _microsoft_family(provider) and headless:
         _begin_device(flow, config_path, client_id, tenant, scopes, timeout, pause)
         return flow.public()
     state = secrets.token_urlsafe(32)
@@ -336,7 +384,7 @@ def begin_sign_in(
             opened = bool(opener(url))
         except Exception:
             opened = False
-    if not opened and provider == MICROSOFT:
+    if not opened and _microsoft_family(provider):
         waiter.close()
         flow._waiter = None
         _begin_device(flow, config_path, client_id, tenant, scopes, timeout, pause)
@@ -347,7 +395,8 @@ def begin_sign_in(
     else:
         flow.mode = "url"
         flow.message = "No browser opened. Open the address below on this computer to sign in."
-        print("Open this Google sign-in address in a browser on this computer:")
+        label = "Gemini" if provider == GEMINI else "Google"
+        print(f"Open this {label} sign-in address in a browser on this computer:")
         print(url)
     thread = threading.Thread(
         target=_await_code,
@@ -409,6 +458,10 @@ def status_for(provider: str, cfg: dict, secret, sessions: dict | None) -> dict:
         return flow.public()
     if (secret(refresh_name(provider)) or "").strip():
         email = str(_account(cfg, provider).get("email") or "")
+        # The status handler may have loaded config before this sign-in
+        # finished writing the email. The flow already has that address.
+        if not email and flow is not None and flow.snapshot_state() == "signed_in":
+            email = str(flow.public().get("email") or "")
         return {
             "ok": True,
             "provider": provider,
@@ -643,7 +696,7 @@ def _await_code(
             "redirect_uri": redirect,
             "code_verifier": verifier,
         }
-        if flow.provider == GOOGLE:
+        if _google_family(flow.provider):
             secret_value = (get_secret(GOOGLE_CLIENT_SECRET) or "").strip()
             if not secret_value:
                 flow.fail(SECRET_MISSING)
@@ -678,7 +731,7 @@ def _begin_device(flow, config_path, client_id, tenant, scopes, timeout, pause) 
             {"client_id": client_id, "scope": " ".join(scopes)},
         )
     except TokenHTTPError:
-        flow.fail(reconnect_message(MICROSOFT))
+        flow.fail(reconnect_message(flow.provider))
         return
     except BriefError as exc:
         flow.fail(str(exc))
@@ -719,7 +772,7 @@ def _begin_device(flow, config_path, client_id, tenant, scopes, timeout, pause) 
             "pause": pause,
         },
         daemon=True,
-        name="morning-brief-oauth-microsoft-device",
+        name=f"morning-brief-oauth-{flow.provider}-device",
     )
     thread.start()
 
@@ -736,7 +789,7 @@ def _poll_device(
     deadline: float,
     pause,
 ) -> None:
-    url = token_endpoint(MICROSOFT, tenant)
+    url = token_endpoint(flow.provider, tenant)
     wait = interval
     while time.monotonic() < deadline:
         if flow.is_cancelled():
@@ -761,7 +814,7 @@ def _poll_device(
             if exc.error in {"access_denied", "authorization_declined"}:
                 flow.fail("Sign-in was cancelled. Start it again from the wizard.")
                 return
-            flow.fail(reconnect_message(MICROSOFT))
+            flow.fail(reconnect_message(flow.provider))
             return
         except BriefError as exc:
             flow.fail(str(exc))
@@ -769,7 +822,7 @@ def _poll_device(
         if flow.is_cancelled():
             return
         try:
-            email = _store_tokens(MICROSOFT, payload, scopes, config_path)
+            email = _store_tokens(flow.provider, payload, scopes, config_path)
         except BriefError as exc:
             flow.fail(str(exc))
             return
@@ -789,7 +842,7 @@ def _store_tokens(provider: str, payload: dict, scopes: list[str], config_path: 
     if not granted:
         granted = list(scopes)
     email = email_from_id_token(str(payload.get("id_token") or ""))
-    if not email:
+    if not email and provider != AZURE:
         try:
             email = _profile_email(provider, access)
         except BriefError:
@@ -808,7 +861,7 @@ def _store_tokens(provider: str, payload: dict, scopes: list[str], config_path: 
 def _profile_email(provider: str, access: str) -> str:
     from morning_brief.sources.http import request_json
 
-    if provider == GOOGLE:
+    if provider in {GOOGLE, GEMINI}:
         data = request_json(
             "https://openidconnect.googleapis.com/v1/userinfo",
             headers={"Authorization": f"Bearer {access}", "Accept": "application/json"},
@@ -822,13 +875,22 @@ def _profile_email(provider: str, access: str) -> str:
 
 
 def _require_client(cfg: dict, provider: str, secret) -> None:
-    account = _account(cfg, provider)
-    _client_id(str(account.get("client_id") or ""), provider)
-    if provider == MICROSOFT:
+    account = _client_account(cfg, provider)
+    _client_id(str(account.get("client_id") or ""), _setup_key(provider))
+    if _microsoft_family(provider):
         _tenant(str(account.get("tenant") or "common"))
         return
     if not (secret(GOOGLE_CLIENT_SECRET) or "").strip():
         raise BriefError(SECRET_MISSING)
+
+
+def _client_account(cfg: dict, provider: str) -> dict:
+    """Client id lives on the Google or Microsoft account, including for model sign-in."""
+    if provider == GEMINI:
+        return _account(cfg, GOOGLE)
+    if provider == AZURE:
+        return _account(cfg, MICROSOFT)
+    return _account(cfg, provider)
 
 
 def _client_id(value: str, provider: str) -> str:

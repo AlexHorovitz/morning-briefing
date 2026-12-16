@@ -82,24 +82,127 @@
 
     <section class="card" id="screen-model" hidden>
       <h2>AI model</h2>
-      <p class="intro">Any chat model works. Use a hosted provider, or a model running on this computer. The sample writer needs no key and is enough to preview the email.</p>
+      <p class="intro">Pick a provider. Where a sign-in exists, use it. Otherwise open the key page, paste the key, and press Test. The sample writer needs no key and is enough to preview the email. Ollama stays on this computer.</p>
+      <div class="field">
+        <label for="llm_provider">Provider</label>
+        <select id="llm_provider">
+          <option value="sample">Sample writer (no key)</option>
+          <option value="xai">xAI Grok</option>
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="google">Google Gemini</option>
+          <option value="azure">Microsoft Copilot (Azure OpenAI)</option>
+          <option value="ollama">Ollama on this computer</option>
+          <option value="openai_compatible">Other OpenAI-compatible host</option>
+        </select>
+      </div>
+      <div class="access-list" id="access_list">
+        <div class="access-card" data-access="xai">
+          <a class="console-link" href="https://console.x.ai/" data-open="xai">Get your xAI key</a>
+          <p class="help">Create a key at the xAI console, then paste it below and press Test. There is no sign-in for third-party apps.</p>
+        </div>
+        <div class="access-card" data-access="openai">
+          <a class="console-link" href="https://platform.openai.com/api-keys" data-open="openai">Get your OpenAI key</a>
+          <p class="help">Create a secret key on that page, then paste it below and press Test. OpenAI has no public sign-in for third-party apps.</p>
+        </div>
+        <div class="access-card" data-access="anthropic">
+          <a class="console-link" href="https://console.anthropic.com/settings/keys" data-open="anthropic">Get your Anthropic key</a>
+          <p class="help">Create an API key there. Do not paste a Claude.ai or Claude Code token. Anthropic does not allow those in other apps.</p>
+        </div>
+        <div class="access-card" data-access="google">
+          <a class="console-link" href="https://aistudio.google.com/apikey" data-open="gemini_key">Get a Gemini API key</a>
+          <p class="help">Create a key in AI Studio if you want a key. Or sign in below with the same Desktop client as Sources.</p>
+        </div>
+        <div class="access-card" data-access="azure">
+          <a class="console-link" href="https://ai.azure.com/" data-open="azure">Open Azure AI</a>
+          <p class="help">This uses Azure OpenAI in Microsoft Foundry, not the Copilot chat app. Copy the endpoint and a key, or sign in below.</p>
+          <a class="console-link" href="https://copilot.microsoft.com/" data-open="copilot">Copilot chat</a>
+          <p class="help">Reference only. That site is the chat app and has no API this program can call.</p>
+        </div>
+        <div class="access-card" data-access="ollama">
+          <p class="console-link">Ollama on this computer</p>
+          <p class="help">No key. Pull a model in Ollama, set the base URL, and press Refresh.</p>
+        </div>
+      </div>
       <div class="grid">
-        <div class="field">
-          <label for="llm_provider">Provider</label>
-          <select id="llm_provider">
-            <option value="sample">Sample writer (no key)</option>
-            <option value="openai_compatible">OpenAI-compatible, including a custom base URL</option>
-            <option value="anthropic">Anthropic</option>
-            <option value="google">Google</option>
-            <option value="ollama">Ollama on this computer</option>
-          </select>
+        <div class="field wide" data-provider="google">
+          <p class="help">Sign in uses the Google Desktop client from Sources. Enable the Generative Language API on that project. The consent screen stays in Testing, with your account as a test user. The scope is generative-language only.</p>
+          <div class="inline">
+            <a class="console-link" href="https://console.cloud.google.com/apis/credentials" data-open="google_cloud">Open Google Cloud credentials</a>
+          </div>
+          <p class="help">Create an OAuth client of type Desktop app if you have not already. Paste the client ID here. Save the client secret in the keychain.</p>
+          <div class="grid">
+            <div class="field">
+              <label for="model_google_client_id">Google client ID</label>
+              <input id="model_google_client_id" type="text" autocomplete="off" placeholder="your-client-id.apps.googleusercontent.com">
+            </div>
+            <div class="field">
+              <label for="model_google_client_secret">Google client secret</label>
+              <input id="model_google_client_secret" type="password" autocomplete="off">
+              <p class="secret" data-secret="BRIEF_GOOGLE_CLIENT_SECRET"></p>
+            </div>
+          </div>
+          <label class="checkline"><input type="radio" name="model_google_auth" value="signin"> Use Google sign-in</label>
+          <label class="checkline"><input type="radio" name="model_google_auth" value="key" checked> Use a Gemini API key</label>
+        </div>
+        <div class="field wide" data-provider="google" data-auth="signin">
+          <p class="signed-in" id="gemini_who" hidden></p>
+          <div class="inline">
+            <button class="secondary" type="button" id="gemini_signin">Sign in with Google</button>
+            <button class="quiet" type="button" id="gemini_reconnect" hidden>Reconnect</button>
+            <button class="quiet" type="button" id="gemini_signout" hidden>Sign out</button>
+            <button class="quiet" type="button" data-save-secret="BRIEF_GOOGLE_CLIENT_SECRET" data-input="model_google_client_secret">Save secret</button>
+          </div>
+          <p class="manual-url" id="gemini_manual" hidden></p>
+          <p id="gemini_status" class="result" role="status"></p>
+          <p class="help">Finish the Google page yourself. A refresh token is stored in the keychain. The model list loads after sign-in.</p>
+        </div>
+        <div class="field wide" data-provider="azure">
+          <p class="help">Microsoft Copilot here means Azure OpenAI. It is not the Copilot chat app. Sign-in reuses the Entra public client from Sources and asks for https://cognitiveservices.azure.com/.default. Add the delegated user_impersonation permission, and give your account the Cognitive Services OpenAI User role on the resource.</p>
+          <div class="inline">
+            <a class="console-link" href="https://entra.microsoft.com/" data-open="entra">Open Entra app registrations</a>
+          </div>
+          <p class="help">Paste the same application ID as on Sources. Leave tenant as common unless the app is limited to one directory.</p>
+          <div class="grid">
+            <div class="field">
+              <label for="model_microsoft_client_id">Application (client) ID</label>
+              <input id="model_microsoft_client_id" type="text" autocomplete="off" placeholder="your-entra-application-id">
+            </div>
+            <div class="field">
+              <label for="model_microsoft_tenant">Tenant</label>
+              <input id="model_microsoft_tenant" type="text" autocomplete="off" placeholder="common">
+            </div>
+          </div>
+          <div class="grid">
+            <div class="field">
+              <label for="azure_endpoint">Endpoint</label>
+              <input id="azure_endpoint" type="url" placeholder="https://your-resource.openai.azure.com" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="azure_deployment">Deployment name</label>
+              <input id="azure_deployment" type="text" autocomplete="off" placeholder="your-deployment-name">
+            </div>
+          </div>
+          <label class="checkline"><input type="radio" name="model_azure_auth" value="signin"> Use Microsoft sign-in</label>
+          <label class="checkline"><input type="radio" name="model_azure_auth" value="key" checked> Use an API key</label>
+        </div>
+        <div class="field wide" data-provider="azure" data-auth="signin">
+          <p class="signed-in" id="azure_who" hidden></p>
+          <div class="inline">
+            <button class="secondary" type="button" id="azure_signin">Sign in with Microsoft</button>
+            <button class="quiet" type="button" id="azure_reconnect" hidden>Reconnect</button>
+            <button class="quiet" type="button" id="azure_signout" hidden>Sign out</button>
+          </div>
+          <p class="manual-url" id="azure_manual" hidden></p>
+          <p id="azure_status" class="result" role="status"></p>
+          <p class="help">Finish the Microsoft page yourself. This token is for Azure OpenAI, not Outlook mail. After sign-in, Refresh lists deployments when the resource allows it.</p>
         </div>
         <div class="field" data-provider="openai_compatible ollama">
           <label for="llm_base_url">Base URL</label>
           <input id="llm_base_url" type="url" placeholder="https://api.openai.com/v1">
-          <p class="help">For a compatible host, use the URL that ends in /v1. For Ollama, http://127.0.0.1:11434 is the usual address.</p>
+          <p class="help">For a compatible host, use the URL that ends in /v1. For Ollama, http://127.0.0.1:11434 is the usual address. OpenAI and xAI use their own fixed addresses.</p>
         </div>
-        <div class="field" data-provider="openai_compatible anthropic google ollama">
+        <div class="field" data-provider="xai openai openai_compatible anthropic google azure ollama">
           <label for="llm_model">Model</label>
           <div class="model-row">
             <select id="llm_model"></select>
@@ -110,11 +213,17 @@
             <label for="llm_model_custom">Model id</label>
             <input id="llm_model_custom" type="text" autocomplete="off" placeholder="model id">
           </div>
+          <p class="help" data-provider="azure">For Azure, the model list is the deployments on your resource. The name you type above is kept if the list does not include it.</p>
         </div>
-        <div class="field" data-provider="openai_compatible anthropic google">
+        <div class="field" data-provider="xai openai openai_compatible anthropic google azure" data-auth="key">
           <label for="llm_key">API key</label>
           <input id="llm_key" type="password" autocomplete="off" placeholder="Type the key here">
-          <p class="secret" id="secret-BRIEF_LLM_API_KEY"></p>
+          <p class="secret" id="secret-BRIEF_XAI_API_KEY" data-provider="xai"></p>
+          <p class="secret" id="secret-BRIEF_OPENAI_API_KEY" data-provider="openai"></p>
+          <p class="secret" id="secret-BRIEF_LLM_API_KEY" data-provider="openai_compatible"></p>
+          <p class="secret" id="secret-BRIEF_ANTHROPIC_API_KEY" data-provider="anthropic"></p>
+          <p class="secret" id="secret-BRIEF_GEMINI_API_KEY" data-provider="google"></p>
+          <p class="secret" id="secret-BRIEF_AZURE_OPENAI_API_KEY" data-provider="azure"></p>
           <p class="help">The key is stored in the OS keychain. It is not written to config.yaml, and it is not shown again.</p>
         </div>
         <div class="field">
@@ -123,7 +232,7 @@
         </div>
       </div>
       <div class="inline" style="margin-top:14px">
-        <button class="quiet" type="button" id="save_llm_key" data-provider="openai_compatible anthropic google">Save key</button>
+        <button class="quiet" type="button" id="save_llm_key" data-provider="xai openai openai_compatible anthropic google azure" data-auth="key">Save key</button>
         <button class="secondary" type="button" id="test_llm">Test</button>
       </div>
       <p id="model_result" class="result" role="status"></p>
@@ -141,7 +250,7 @@
         <h3>Google</h3>
         <p class="help">Gmail and Google Calendar. Create a Desktop app OAuth client, then sign in. Mail and calendar stay read only unless you turn on sending.</p>
         <ol class="guide">
-          <li>In Google Cloud console, enable the Gmail API and the Google Calendar API.</li>
+          <li>In Google Cloud console, enable the Gmail API and the Google Calendar API. Enable the Generative Language API too if you will sign in for Gemini on the AI screen.</li>
           <li>On the OAuth consent screen, choose External, leave the app in Testing, and add your own Google account as a test user.</li>
           <li>Create an OAuth client ID of type Desktop app. You do not register a redirect URL. This wizard uses http://127.0.0.1 with any port.</li>
           <li>Paste the client ID here. Paste the client secret below and press Save secret. It stays in the keychain, not in config.yaml.</li>
@@ -177,7 +286,7 @@
         <ol class="guide">
           <li>In Microsoft Entra, App registrations, choose New registration. Supported account types: accounts in any organizational directory and personal Microsoft accounts.</li>
           <li>Under Authentication, add the Mobile and desktop applications platform. Add the redirect URI http://localhost. Also add http://127.0.0.1/callback if the consent page says the redirect does not match. Turn on Allow public client flows. Do not create a client secret.</li>
-          <li>Under API permissions, add delegated Microsoft Graph permissions: Mail.Read, Calendars.Read, and offline_access. Add Mail.Send only if this account will send the brief.</li>
+          <li>Under API permissions, add delegated Microsoft Graph permissions: Mail.Read, Calendars.Read, and offline_access. Add Mail.Send only if this account will send the brief. For Azure OpenAI on the AI screen, also add the delegated Azure Cognitive Services permission user_impersonation.</li>
           <li>Paste the Application (client) ID here. Leave tenant as common unless the app is limited to one directory.</li>
         </ol>
         <div class="grid">

@@ -72,10 +72,14 @@ quotes:
   file: ""                # optional path to your own quotes file
 
 llm:
-  provider: sample        # sample | openai_compatible | anthropic | google | ollama
-  base_url: "https://api.openai.com/v1"
+  provider: sample        # sample | xai | openai | anthropic | google | azure | ollama | openai_compatible
+  base_url: "https://api.openai.com/v1"   # used by ollama and openai_compatible only
   model: ""
-  api_key_env: BRIEF_LLM_API_KEY
+  api_key_env: BRIEF_LLM_API_KEY          # optional override. Each provider has its own keychain name.
+  auth: key               # key | signin. signin is for Google Gemini and Azure OpenAI.
+  azure_endpoint: ""      # https://your-resource.openai.azure.com
+  azure_deployment: ""    # deployment name, not the Copilot chat app
+  azure_api_version: "2024-10-21"
   temperature: 0.4
   max_output_tokens: 2000
 
@@ -90,6 +94,12 @@ accounts:
     tenant: common        # common | organizations | consumers | a directory id
     email: ""
     send: false           # true asks for Mail.Send
+    scopes: []
+  gemini:
+    email: ""             # filled in when Gemini sign-in finishes. Same Google client as above.
+    scopes: []
+  azure:
+    email: ""             # filled in when Azure OpenAI sign-in finishes. Same Entra app as above.
     scopes: []
 
 delivery:

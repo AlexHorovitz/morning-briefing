@@ -66,6 +66,12 @@ function fill(cfg) {
   $("llm_provider").value = llm.provider || "sample";
   $("llm_base_url").value = llm.base_url || "";
   $("llm_temperature").value = llm.temperature ?? 0.4;
+  if ($("azure_endpoint")) $("azure_endpoint").value = llm.azure_endpoint || "";
+  if ($("azure_deployment")) $("azure_deployment").value = llm.azure_deployment || "";
+  const modelAuth = llm.auth === "signin" ? "signin" : "key";
+  document.querySelectorAll('input[name="model_google_auth"], input[name="model_azure_auth"]').forEach((node) => {
+    node.checked = node.value === modelAuth;
+  });
   const sources = cfg.sources || {};
   const cal = sources.calendar || {};
   $("cal_enabled").checked = !!cal.enabled;
@@ -109,10 +115,13 @@ function fill(cfg) {
   const accounts = cfg.accounts || {};
   const google = accounts.google || {};
   $("google_client_id").value = google.client_id || "";
+  if ($("model_google_client_id")) $("model_google_client_id").value = google.client_id || "";
   $("google_send").checked = !!google.send;
   const microsoft = accounts.microsoft || {};
   $("microsoft_client_id").value = microsoft.client_id || "";
   $("microsoft_tenant").value = microsoft.tenant || "common";
+  if ($("model_microsoft_client_id")) $("model_microsoft_client_id").value = microsoft.client_id || "";
+  if ($("model_microsoft_tenant")) $("model_microsoft_tenant").value = microsoft.tenant || "common";
   $("microsoft_send").checked = !!microsoft.send;
   paintSecrets();
   paintAccounts();
@@ -122,7 +131,7 @@ function fill(cfg) {
 
 function paintSecrets() {
   document.querySelectorAll(".secret").forEach((node) => {
-    const name = node.id.replace("secret-", "");
+    const name = node.dataset.secret || node.id.replace("secret-", "");
     const source = state.secrets[name] || "missing";
     node.textContent = SECRET_LABEL[source] || "";
   });
@@ -131,6 +140,8 @@ function paintSecrets() {
 function paintAccounts() {
   paintAccount("google", "BRIEF_GOOGLE_REFRESH_TOKEN", "https://www.googleapis.com/auth/gmail.send");
   paintAccount("microsoft", "BRIEF_MICROSOFT_REFRESH_TOKEN", "https://graph.microsoft.com/Mail.Send");
+  paintModelAccount("gemini", "BRIEF_GEMINI_REFRESH_TOKEN");
+  paintModelAccount("azure", "BRIEF_AZURE_OPENAI_REFRESH_TOKEN");
 }
 
 function paintAccount(provider, secretName, sendScope) {
@@ -150,6 +161,24 @@ function paintAccount(provider, secretName, sendScope) {
   $(provider + "_manual").textContent = "";
 }
 
+function paintModelAccount(provider, secretName) {
+  if (!$(provider + "_signin")) return;
+  const account = ((state.config || {}).accounts || {})[provider] || {};
+  const source = (state.secrets || {})[secretName] || "missing";
+  const present = source === "keyring" || source === "env";
+  const email = account.email || "";
+  $(provider + "_signin").hidden = present;
+  $(provider + "_reconnect").hidden = !present;
+  $(provider + "_signout").hidden = !present;
+  $(provider + "_who").hidden = !present;
+  $(provider + "_who").textContent = email ? "Signed in as " + email : "Signed in.";
+  const manual = $(provider + "_manual");
+  if (manual) {
+    manual.hidden = true;
+    manual.textContent = "";
+  }
+}
+
 function readAll() {
   const cfg = state.config;
   cfg.name = $("name").value.trim();
@@ -163,6 +192,16 @@ function readAll() {
   cfg.llm.base_url = $("llm_base_url").value.trim();
   if (cfg.llm.provider !== "sample") {
     cfg.llm.model = currentModelId();
+  }
+  cfg.llm.azure_endpoint = ($("azure_endpoint") && $("azure_endpoint").value.trim()) || "";
+  const typedDeployment = ($("azure_deployment") && $("azure_deployment").value.trim()) || "";
+  cfg.llm.azure_deployment = typedDeployment;
+  if (cfg.llm.provider === "azure") {
+    cfg.llm.azure_deployment = typedDeployment || currentModelId();
+    if (cfg.llm.azure_deployment) cfg.llm.model = cfg.llm.azure_deployment;
+  }
+  if (cfg.llm.provider === "google" || cfg.llm.provider === "azure") {
+    cfg.llm.auth = currentAuth();
   }
   cfg.llm.temperature = Number($("llm_temperature").value || 0.4);
   cfg.sources.calendar.enabled = $("cal_enabled").checked;
@@ -200,11 +239,20 @@ function readAll() {
   if (!cfg.smtp.from_address && cfg.recipient) cfg.smtp.from_address = cfg.recipient;
   cfg.accounts = cfg.accounts || {};
   cfg.accounts.google = cfg.accounts.google || {};
-  cfg.accounts.google.client_id = $("google_client_id").value.trim();
+  const googleId = $("model_google_client_id").value.trim() || $("google_client_id").value.trim();
+  $("google_client_id").value = googleId;
+  $("model_google_client_id").value = googleId;
+  cfg.accounts.google.client_id = googleId;
   cfg.accounts.google.send = $("google_send").checked;
   cfg.accounts.microsoft = cfg.accounts.microsoft || {};
-  cfg.accounts.microsoft.client_id = $("microsoft_client_id").value.trim();
-  cfg.accounts.microsoft.tenant = ($("microsoft_tenant").value || "common").trim();
+  const microsoftId = $("model_microsoft_client_id").value.trim() || $("microsoft_client_id").value.trim();
+  const tenant = ($("model_microsoft_tenant").value || $("microsoft_tenant").value || "common").trim();
+  $("microsoft_client_id").value = microsoftId;
+  $("model_microsoft_client_id").value = microsoftId;
+  $("microsoft_tenant").value = tenant;
+  $("model_microsoft_tenant").value = tenant;
+  cfg.accounts.microsoft.client_id = microsoftId;
+  cfg.accounts.microsoft.tenant = tenant;
   cfg.accounts.microsoft.send = $("microsoft_send").checked;
 }
 
@@ -234,10 +282,26 @@ async function saveSecret(name, value) {
   if (input) input.value = "";
 }
 
+function currentAuth() {
+  const provider = $("llm_provider").value;
+  const name = provider === "google" ? "model_google_auth" : provider === "azure" ? "model_azure_auth" : "";
+  if (!name) return "key";
+  const picked = document.querySelector(`input[name="${name}"]:checked`);
+  return picked ? picked.value : "key";
+}
+
 function syncVisibility() {
   const provider = $("llm_provider").value;
-  document.querySelectorAll("[data-provider]").forEach((node) => {
-    node.hidden = !node.dataset.provider.split(" ").includes(provider);
+  const auth = currentAuth();
+  document.querySelectorAll("[data-provider], [data-auth]").forEach((node) => {
+    const providers = node.dataset.provider ? node.dataset.provider.split(/\s+/) : null;
+    const auths = node.dataset.auth ? node.dataset.auth.split(/\s+/) : null;
+    const providerOk = !providers || providers.includes(provider);
+    const authOk = !auths || auths.includes(auth);
+    node.hidden = !(providerOk && authOk);
+  });
+  document.querySelectorAll("[data-access]").forEach((node) => {
+    node.classList.toggle("active", node.dataset.access === provider);
   });
   const pairs = [
     ["calendar", $("cal_type").value],
@@ -260,7 +324,15 @@ function syncVisibility() {
   }
 }
 
-const MODEL_PROVIDERS = ["openai_compatible", "anthropic", "google", "ollama"];
+const MODEL_PROVIDERS = ["xai", "openai", "openai_compatible", "anthropic", "google", "azure", "ollama"];
+const KEY_NAMES = {
+  xai: "BRIEF_XAI_API_KEY",
+  openai: "BRIEF_OPENAI_API_KEY",
+  openai_compatible: "BRIEF_LLM_API_KEY",
+  anthropic: "BRIEF_ANTHROPIC_API_KEY",
+  google: "BRIEF_GEMINI_API_KEY",
+  azure: "BRIEF_AZURE_OPENAI_API_KEY",
+};
 let modelLoad = 0;
 
 function currentModelId() {
@@ -330,10 +402,14 @@ async function loadModels() {
     return;
   }
   const keep = modelToKeep();
+  $("llm_model").innerHTML = "";
   $("model_list_note").textContent = "Loading models...";
   const params = new URLSearchParams({
     provider,
     base_url: $("llm_base_url").value.trim(),
+    auth: currentAuth(),
+    azure_endpoint: ($("azure_endpoint") && $("azure_endpoint").value.trim()) || "",
+    azure_deployment: ($("azure_deployment") && $("azure_deployment").value.trim()) || "",
   });
   const headers = {};
   const typed = ($("llm_key") && $("llm_key").value.trim()) || "";
@@ -452,6 +528,16 @@ function showManual(provider, data) {
 }
 
 async function startSignIn(provider) {
+  if (provider === "gemini") {
+    const radio = document.querySelector('input[name="model_google_auth"][value="signin"]');
+    if (radio) radio.checked = true;
+    syncVisibility();
+  }
+  if (provider === "azure") {
+    const radio = document.querySelector('input[name="model_azure_auth"][value="signin"]');
+    if (radio) radio.checked = true;
+    syncVisibility();
+  }
   const slot = provider + "_status";
   const button = $(provider + "_signin");
   button.disabled = true;
@@ -542,17 +628,71 @@ function watch() {
   });
   $("llm_provider").addEventListener("change", () => {
     syncVisibility();
+    setStatus("model_result", "");
     loadModels();
   });
+  document.querySelectorAll('input[name="model_google_auth"], input[name="model_azure_auth"]').forEach((node) => {
+    node.addEventListener("change", () => {
+      syncVisibility();
+      loadModels();
+    });
+  });
+  ["model_google_client_id", "google_client_id"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      const other = id === "google_client_id" ? "model_google_client_id" : "google_client_id";
+      $(other).value = $(id).value;
+    });
+  });
+  ["model_microsoft_client_id", "microsoft_client_id"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      const other = id === "microsoft_client_id" ? "model_microsoft_client_id" : "microsoft_client_id";
+      $(other).value = $(id).value;
+    });
+  });
+  ["model_microsoft_tenant", "microsoft_tenant"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      const other = id === "microsoft_tenant" ? "model_microsoft_tenant" : "microsoft_tenant";
+      $(other).value = $(id).value;
+    });
+  });
+  if ($("azure_endpoint")) $("azure_endpoint").addEventListener("change", () => loadModels());
+  if ($("azure_deployment")) {
+    $("azure_deployment").addEventListener("change", () => {
+      const typed = $("azure_deployment").value.trim();
+      if ($("llm_provider").value === "azure" && typed) {
+        state.modelChoice = { provider: "azure", id: typed };
+      }
+      loadModels();
+    });
+  }
   $("llm_base_url").addEventListener("change", () => loadModels());
+  document.querySelectorAll("[data-open]").forEach((node) => {
+    node.addEventListener("click", async (event) => {
+      event.preventDefault();
+      try {
+        const data = await api("/api/open", {
+          method: "POST",
+          body: JSON.stringify({ id: node.dataset.open }),
+        });
+        if (!data.opened) {
+          setStatus("model_result", "No browser opened. Open this address: " + data.url, "bad");
+        }
+      } catch (error) {
+        setStatus("model_result", error.message, "bad");
+      }
+    });
+  });
   $("refresh_models").addEventListener("click", () => loadModels());
   $("llm_model").addEventListener("change", () => {
     syncCustomModel();
     rememberModel();
+    if ($("llm_provider").value === "azure" && $("llm_model").value && $("llm_model").value !== "__custom__") {
+      $("azure_deployment").value = $("llm_model").value;
+    }
   });
   $("llm_model_custom").addEventListener("input", rememberModel);
   $("llm_model_custom").addEventListener("change", rememberModel);
-  ["google", "microsoft"].forEach((provider) => {
+  ["google", "microsoft", "gemini", "azure"].forEach((provider) => {
     $(provider + "_signin").addEventListener("click", () => startSignIn(provider));
     $(provider + "_reconnect").addEventListener("click", () => startSignIn(provider));
     $(provider + "_signout").addEventListener("click", () => signOut(provider));
@@ -569,7 +709,12 @@ function watch() {
   });
   $("save_llm_key").addEventListener("click", async () => {
     try {
-      await saveSecret("BRIEF_LLM_API_KEY", $("llm_key").value);
+      const provider = $("llm_provider").value;
+      if (provider === "google" || provider === "azure") {
+        const radio = document.querySelector(`input[name="model_${provider}_auth"][value="key"]`);
+        if (radio) radio.checked = true;
+      }
+      await saveSecret(KEY_NAMES[provider] || "BRIEF_LLM_API_KEY", $("llm_key").value);
       $("llm_key").value = "";
       await loadModels();
     } catch (error) {
@@ -582,6 +727,7 @@ function watch() {
       await saveConfig();
       const data = await api("/api/test/llm", { method: "POST", body: "{}" });
       setStatus("model_result", data.message, "ok");
+      await loadModels();
     } catch (error) {
       setStatus("model_result", error.message, "bad");
     }

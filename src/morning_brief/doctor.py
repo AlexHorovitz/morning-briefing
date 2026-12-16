@@ -10,12 +10,12 @@ from pathlib import Path
 from morning_brief.config import placeholder_address, placeholder_host
 from morning_brief.delivery import assert_self_only, sending_identity, test_smtp
 from morning_brief.errors import BriefError
-from morning_brief.llm import test_model
+from morning_brief.llm import credential_problems, selected_model, test_model
 from morning_brief.paths import archive_dir, display_path, log_file, state_dir
 from morning_brief.quotes import quotes_for
 from morning_brief.sample_data import sources_are_sample
 from morning_brief.schedule import detect_platform, schedule_installed
-from morning_brief.secrets import get_secret, secret_source
+from morning_brief.secrets import get_secret
 from morning_brief.sources.gather import test_source
 
 
@@ -63,6 +63,7 @@ def run_doctor(
             )
         )
         checks.extend(_oauth_problem_checks(cfg, secret))
+        checks.extend(_llm_checks(cfg, secret, live=False))
     else:
         checks.extend(_connections(cfg, secret, now))
     errors = sum(1 for check in checks if check.severity == "error")
@@ -181,52 +182,7 @@ def _schedule(home: Path) -> Check:
 
 
 def _connections(cfg: dict, secret, now) -> list[Check]:
-    checks = []
-    provider = ((cfg.get("llm") or {}).get("provider") or "sample").lower()
-    if provider == "sample":
-        checks.append(
-            Check(
-                "llm",
-                "warning",
-                "The model provider is sample, so the brief is written on this machine.",
-                "Choose a provider in the wizard when you want a hosted or local model to write it.",
-            )
-        )
-    else:
-        llm = cfg.get("llm") or {}
-        key_name = llm.get("api_key_env") or "BRIEF_LLM_API_KEY"
-        model_name = str(llm.get("model") or "").strip()
-        if not model_name:
-            checks.append(
-                Check(
-                    "llm_model",
-                    "error",
-                    "No model is selected.",
-                    "On the AI screen, pick a model from the list, or choose Custom and type the model id.",
-                )
-            )
-        if provider != "ollama" and secret_source(key_name) == "missing":
-            checks.append(
-                Check(
-                    "llm",
-                    "error",
-                    f"The model key {key_name} is not in the keychain or the environment.",
-                    "Open the wizard, go to AI model, and type the key there. Do not paste it into chat.",
-                )
-            )
-        elif model_name:
-            try:
-                summary = test_model(cfg, secret=secret)
-                checks.append(Check("llm", "ok", summary))
-            except BriefError as exc:
-                checks.append(
-                    Check(
-                        "llm",
-                        "error",
-                        str(exc),
-                        "Check the provider, base URL, model, and key on the AI screen, then press Test.",
-                    )
-                )
+    checks = _llm_checks(cfg, secret, live=True)
     for name in ("calendar", "email", "tasks", "chat"):
         settings = (cfg.get("sources") or {}).get(name) or {}
         if not settings.get("enabled"):
@@ -311,6 +267,7 @@ def _connections(cfg: dict, secret, now) -> list[Check]:
                         "Check the host, port, and app password. Port 587 with STARTTLS is the usual choice.",
                     )
                 )
+    provider = ((cfg.get("llm") or {}).get("provider") or "sample").lower()
     if sources_are_sample(cfg) and provider == "sample":
         checks.append(
             Check(
@@ -321,6 +278,70 @@ def _connections(cfg: dict, secret, now) -> list[Check]:
             )
         )
     return checks
+
+
+def _llm_checks(cfg: dict, secret, *, live: bool) -> list[Check]:
+    provider = ((cfg.get("llm") or {}).get("provider") or "sample").lower()
+    if provider == "sample":
+        return [
+            Check(
+                "llm",
+                "warning",
+                "The model provider is sample, so the brief is written on this machine.",
+                "Choose a provider in the wizard when you want a hosted or local model to write it.",
+            )
+        ]
+    checks: list[Check] = []
+    llm = cfg.get("llm") or {}
+    if not selected_model(llm):
+        if provider == "azure":
+            checks.append(
+                Check(
+                    "llm_model",
+                    "error",
+                    "No Azure deployment is selected.",
+                    "Type the deployment name from your Foundry resource, or press Refresh after you sign in.",
+                )
+            )
+        else:
+            checks.append(
+                Check(
+                    "llm_model",
+                    "error",
+                    "No model is selected.",
+                    "On the AI screen, pick a model from the list, or choose Custom and type the model id.",
+                )
+            )
+    for problem in credential_problems(cfg, secret):
+        checks.append(Check("llm", "error", problem, _llm_fix(problem)))
+    if checks or not live:
+        return checks
+    try:
+        summary = test_model(cfg, secret=secret)
+        checks.append(Check("llm", "ok", summary))
+    except BriefError as exc:
+        checks.append(Check("llm", "error", str(exc), _llm_fix(str(exc))))
+    return checks
+
+
+def _llm_fix(message: str) -> str:
+    if message.startswith("Reconnect"):
+        return "Open the wizard, go to AI model, and press Reconnect."
+    if message.startswith("Add your") or message.startswith("Save the Google"):
+        return "On the AI screen, add the OAuth client from the provider console, then press Sign in."
+    if "console.x.ai" in message:
+        return "Open console.x.ai, create a key, and paste it on the AI screen. Do not paste it into chat."
+    if "platform.openai.com" in message:
+        return "Open platform.openai.com/api-keys, create a key, and paste it on the AI screen. Do not paste it into chat."
+    if "console.anthropic.com" in message:
+        return "Open console.anthropic.com/settings/keys, create a key, and paste it on the AI screen. Do not paste it into chat."
+    if "aistudio.google.com" in message:
+        return "Open aistudio.google.com/apikey, create a key, and paste it on the AI screen. Do not paste it into chat."
+    if "cannot use this resource" in message:
+        return "In the Azure portal, assign Cognitive Services OpenAI User on the Foundry resource, then press Reconnect."
+    if "ai.azure.com" in message or "Azure OpenAI endpoint" in message or message.startswith("No Azure"):
+        return "On the AI screen, set the Azure OpenAI endpoint and deployment, then sign in or paste a key."
+    return "Check the provider, model, and key on the AI screen, then press Test."
 
 
 def _oauth_problem_checks(cfg: dict, secret) -> list[Check]:

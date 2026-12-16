@@ -47,7 +47,7 @@ Give the macOS and Linux launchers execute permission once (`chmod +x` on the fi
 ### Five minutes in the wizard
 
 1. **Basics.** Your name is optional. The time zone is guessed from this computer. Pick a send time and the days you want mail.
-2. **AI model.** Leave the sample writer on if you only want to look. Otherwise pick a provider, type the API key into the field, and pick a model from the dropdown. Refresh asks that provider for its model list. Until a key is saved, or if the provider does not answer, the list is a short default and the page says so. Choose Custom to type a model id that is not listed. Then press Test. The key goes to the OS keychain.
+2. **AI model.** Leave the sample writer on if you only want to look. Otherwise pick a provider. Google Gemini and Azure OpenAI can use Sign in. xAI, OpenAI, and Anthropic use an API key: the page link opens that provider's key page in your browser, you paste the key, and you press Test. The model dropdown then loads the live list. Until a key or sign-in is saved, or if the provider does not answer, the list is a short default and the page says so. Choose Custom to type a model id that is not listed. Keys and refresh tokens go to the OS keychain.
 3. **Sources.** Leave sample data on, or connect a calendar, mailbox, and task list. Google and Microsoft use Sign in with Google and Sign in with Microsoft. Other providers keep an ICS link, CalDAV, or IMAP. Chat is optional.
 4. **Style.** Pick a lens, tone, and length. The preview is a real brief from current data, or from the built-in sample day if nothing is connected.
 5. **Delivery.** Enter SMTP settings, or choose Send with Google or Send with Microsoft after you turn that option on under Sources, or use a mail API URL. Press Send test, then Turn on daily. Turn off removes the schedule.
@@ -140,7 +140,14 @@ Secrets are named in config and stored by those names:
 
 | Name | Used for |
 |---|---|
-| `BRIEF_LLM_API_KEY` | The model provider |
+| `BRIEF_LLM_API_KEY` | Fallback model key, and the key for a custom OpenAI-compatible host |
+| `BRIEF_OPENAI_API_KEY` | OpenAI |
+| `BRIEF_ANTHROPIC_API_KEY` | Anthropic |
+| `BRIEF_XAI_API_KEY` | xAI Grok |
+| `BRIEF_GEMINI_API_KEY` | Gemini, when you use a key instead of sign-in |
+| `BRIEF_GEMINI_REFRESH_TOKEN` | Gemini sign-in. The wizard stores this. Do not paste it. |
+| `BRIEF_AZURE_OPENAI_API_KEY` | Azure OpenAI, when you use a key instead of sign-in |
+| `BRIEF_AZURE_OPENAI_REFRESH_TOKEN` | Azure OpenAI sign-in. The wizard stores this. Do not paste it. |
 | `BRIEF_CAL_ICS_URL` | A private calendar link |
 | `BRIEF_IMAP_USER` / `BRIEF_IMAP_PASSWORD` | IMAP |
 | `BRIEF_SMTP_USER` / `BRIEF_SMTP_PASSWORD` | SMTP |
@@ -177,7 +184,45 @@ Read scopes are Gmail readonly and Calendar readonly. `gmail.send` is requested 
 
 IMAP, CalDAV, and secret ICS links are unchanged for other providers. SMTP stays the default way to send.
 
-Supported model providers: `sample`, `openai_compatible` (any base URL that speaks the chat completions API), `anthropic`, `google`, and `ollama`.
+## Model providers
+
+Supported providers: `sample`, `xai`, `openai`, `anthropic`, `google` (Gemini), `azure` (Azure OpenAI), `ollama`, and `openai_compatible` (any base URL that speaks the chat completions API).
+
+The wizard opens each key page in the system browser. One line under the link says what to do there. Do not paste a key into chat.
+
+### xAI Grok
+
+API key only. Create it at [console.x.ai](https://console.x.ai/). The API is OpenAI-compatible at `https://api.x.ai/v1`. Refresh loads `GET /v1/models`. The built-in default is `grok-4.7`. Older names such as `grok-4` and `grok-3-mini` are retired, so the live list replaces the default once a key works.
+
+### OpenAI
+
+API key only. There is no public sign-in for third-party apps. Create a key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys). The base URL is `https://api.openai.com/v1`.
+
+### Anthropic
+
+API key only. Create it at [console.anthropic.com/settings/keys](https://console.anthropic.com/settings/keys). Do not use a Claude.ai or Claude Code OAuth token. Anthropic does not allow third-party apps to call the API with those tokens.
+
+### Google Gemini
+
+Sign in with the same Desktop app client as Gmail and Calendar. Enable the Generative Language API on that project. The request uses `https://www.googleapis.com/auth/generative-language`, plus `openid` and `email` so the wizard can show the account. It does not request `cloud-platform`. Google's own OAuth quickstart pairs `cloud-platform` with the semantic retriever sample. That is a different feature, and `cloud-platform` would grant every Cloud API.
+
+Calls use `Authorization: Bearer` against `generativelanguage.googleapis.com`. The refresh token is `BRIEF_GEMINI_REFRESH_TOKEN`, separate from the Gmail token, so mail scopes stay as they were.
+
+Or skip sign-in and paste a key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey). Choose which one the daily run uses with the radio on the AI screen.
+
+### Microsoft Copilot (Azure OpenAI)
+
+Consumer Copilot has no public API. This choice is Azure OpenAI in Microsoft Foundry. The page says that, and it links [copilot.microsoft.com](https://copilot.microsoft.com/) only so you can tell the chat app apart.
+
+Sign-in reuses the Entra public client. Add the delegated Azure Cognitive Services permission `user_impersonation`. The token scope is `https://cognitiveservices.azure.com/.default` (plus `openid`, `email`, and `offline_access`). On the Foundry resource, give the account the Cognitive Services OpenAI User role. Paste the endpoint, such as `https://your-resource.openai.azure.com`, and the deployment name. Chat calls `POST /openai/deployments/{deployment}/chat/completions?api-version=2024-10-21`.
+
+After sign-in or a successful key test, Refresh tries to list deployments on the data plane (`api-version=2023-03-15-preview`, then `/openai/v1/models`). The supported management list needs a different token and your subscription id, so a failed list leaves the deployment name you typed. A key from [ai.azure.com](https://ai.azure.com/) is the other option. The key goes in the `api-key` header.
+
+### Ollama
+
+No key. Base URL `http://127.0.0.1:11434`. Refresh reads the models pulled on this computer.
+
+If a key is rejected, or a refresh fails, `brief doctor`, Test, and the daily run say so in plain language. A rejected xAI key, for example, says to get a new one at console.x.ai. A failed Gemini or Azure refresh says to reconnect in the wizard. The failure is not silent, and it is not reported as a JSON problem.
 
 Quotes default to a curated list shipped with the program, copied exactly, with the translation named. Set `quotes.mode` to `model` if you would rather let the model choose, and tell it to mark unsure lines as paraphrase. You can add your own file with `quotes.file`.
 

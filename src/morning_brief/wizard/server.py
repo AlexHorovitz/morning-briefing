@@ -113,6 +113,7 @@ class WizardHandler(BaseHTTPRequestHandler):
             "/api/schedule": self._schedule,
             "/api/oauth/start": self._oauth_start,
             "/api/oauth/signout": self._oauth_signout,
+            "/api/open": self._open_link,
         }
         handler = routes.get(path)
         if handler is None:
@@ -203,8 +204,11 @@ class WizardHandler(BaseHTTPRequestHandler):
         query = parse_qs(urlparse(self.path).query)
         provider = (query.get("provider") or [""])[0].strip()
         base_url = (query.get("base_url") or [""])[0].strip()
+        auth = (query.get("auth") or [""])[0].strip()
+        azure_endpoint = (query.get("azure_endpoint") or [""])[0].strip()
+        azure_deployment = (query.get("azure_deployment") or [""])[0].strip()
         typed_key = (self.headers.get("X-Brief-Key") or "").strip()
-        if len(typed_key) > 8000:
+        if len(typed_key) > 8000 or len(azure_endpoint) > 500 or len(azure_deployment) > 80:
             raise BriefError("That value is too long.")
         result = catalog_models(
             self._config(),
@@ -212,6 +216,9 @@ class WizardHandler(BaseHTTPRequestHandler):
             provider=provider or None,
             base_url=base_url or None,
             api_key=typed_key or None,
+            auth=auth or None,
+            azure_endpoint=azure_endpoint or None,
+            azure_deployment=azure_deployment or None,
         )
         self._json(200, result)
 
@@ -266,6 +273,18 @@ class WizardHandler(BaseHTTPRequestHandler):
                 "path": result.path,
             },
         )
+
+    def _open_link(self, body: dict):
+        from morning_brief.providers import console_url
+
+        url = console_url(str(body.get("id") or ""))
+        opened = False
+        if not self.server.headless:
+            try:
+                opened = bool(webbrowser.open(url))
+            except Exception:
+                opened = False
+        self._json(200, {"ok": True, "opened": opened, "url": url})
 
     def _oauth_start(self, body: dict):
         from morning_brief.oauth import begin_sign_in, normalize_provider

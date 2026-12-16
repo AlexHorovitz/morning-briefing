@@ -7,6 +7,8 @@ You are a coding assistant (Cursor, Claude Code, Copilot, Codex, or anything sim
 - Never ask the owner to paste an API key, password, token, app password, refresh token, client secret, authorization code, or private calendar link into the chat.
 - They type secrets into the local wizard. The wizard stores them in the OS keychain.
 - Google and Microsoft sign-in is a button in the wizard. Tell the owner to click Sign in with Google or Sign in with Microsoft and finish the provider's page themselves. Do not complete that page for them. Do not ask them to paste the code, the refresh token, or the client secret here.
+- The AI screen has the same rule. Gemini and Azure OpenAI sign-in are buttons. Hand the owner the click. Do not finish the provider page. Do not ask for an authorization code.
+- Do not ask for, or accept, a Claude.ai or Claude Code OAuth token. Anthropic does not allow third-party apps to use those. The owner creates an API key in the Anthropic console and types it into the wizard.
 - Do not write secrets into `config.yaml`, `.env`, the log, source files, commit messages, or screenshots.
 - Do not put a secret on a command line. Command lines end up in shell history.
 - If a check needs a secret that is missing, tell the owner which wizard field to fill, then wait. Read the result with `brief doctor --json`. Do not ask them to show you the value.
@@ -69,11 +71,15 @@ Stay with the owner. They type. You explain the field and what "good" looks like
 ### AI model
 
 - `sample` needs no key. Use it first so a preview works before any account is connected.
-- For a real model, they pick OpenAI-compatible (custom base URL), Anthropic, Google, or Ollama.
-- They type the API key into the password field and press Save key. You never see it. The model dropdown then loads that provider's models through the local wizard. The key is not sent to the page in the reply.
-- If no key is saved yet, or the provider does not answer within a few seconds, the dropdown shows a short default list and a note that says so. Refresh tries again. Custom is for a model id that is not in the list. A model already saved in config stays selected even when the list does not include it.
-- They pick a model and press Test. The page should say the model answered.
+- For a real model, they pick xAI Grok, OpenAI, Anthropic, Google Gemini, Microsoft Copilot (this means Azure OpenAI, not the Copilot chat app), Ollama, or another OpenAI-compatible host.
+- Where the card says Get your API key, or Open Azure AI, they click it. The wizard opens that page in the system browser. You do not open it for them, and you do not take the key. They paste it into the password field and press Save key, then Test.
+- Google Gemini can use Sign in with Google. It reuses the Desktop client from Sources and asks only for the Generative Language scope. Hand them the button. Azure OpenAI can use Sign in with Microsoft. It reuses the Entra app and asks for `https://cognitiveservices.azure.com/.default`. They also type the endpoint and the deployment name. Hand them that button too. Reconnect and Sign out sit next to the signed-in email.
+- Do not suggest a Claude Code token, a Claude.ai login, or any other provider's chat-app session as the credential.
+- The model dropdown loads that provider's models through the local wizard after a key is saved or sign-in finishes. The key is not sent back to the page in the reply.
+- If no key or sign-in is saved yet, or the provider does not answer within a few seconds, the dropdown shows a short default list and a note that says so. xAI's default starts at `grok-4.7`. Refresh tries again. Custom is for a model id that is not in the list. A model already saved in config stays selected even when the list does not include it.
+- They pick a model and press Test. The page should say the model answered. If the key was rejected, the page says where to get a new one. If sign-in expired, it says to reconnect in the wizard.
 - Ollama uses a base URL such as `http://127.0.0.1:11434` and no key. Refresh reads the models Ollama has pulled. The model must already be pulled in Ollama.
+- Over SSH, Gemini sign-in prints an address, the same way Google mail sign-in does. Azure OpenAI sign-in prints a device code, the same way Microsoft mail sign-in does. The human finishes it. You still do not paste the code into the chat.
 
 ### Sources
 

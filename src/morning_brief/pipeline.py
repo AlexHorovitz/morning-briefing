@@ -14,6 +14,7 @@ from morning_brief.errors import BriefError
 from morning_brief.filter import apply_exclusions, scrub_brief, strip_bodies
 from morning_brief.idempotency import acquire_lock, already_sent, mark_sent, release_lock
 from morning_brief.llm import ModelError, complete
+from morning_brief.providers import is_known_problem
 from morning_brief.model_json import align_schedule, parse_brief
 from morning_brief.paths import archive_dir, data_home, display_path, log_file, state_dir
 from morning_brief.prompts import build_prompts, lens_heading
@@ -255,16 +256,20 @@ def _from_model(cfg, bundle, when, recent, secret) -> dict:
     try:
         raw = complete(cfg, system, user, secret=secret)
         brief = parse_brief(raw)
-    except (BriefError, ModelError):
+    except (BriefError, ModelError) as exc:
+        if is_known_problem(str(exc)):
+            raise
         repair = user + "\n\nYour previous reply was not valid JSON. Reply again with only the JSON object."
         try:
             raw = complete(cfg, system, repair, secret=secret)
             brief = parse_brief(raw)
-        except (BriefError, ModelError) as exc:
+        except (BriefError, ModelError) as retry_exc:
+            if is_known_problem(str(retry_exc)):
+                raise
             raise BriefError(
                 "The model did not return usable JSON after one retry. "
                 "Use Test on the AI screen, lower the temperature, or switch to the sample writer."
-            ) from exc
+            ) from retry_exc
     return brief
 
 
