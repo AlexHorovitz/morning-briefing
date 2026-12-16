@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote
 
 from morning_brief.errors import BriefError
+from morning_brief.oauth import access_token
 from morning_brief.sources.http import request_bytes, request_json
 from morning_brief.textutil import format_clock
 
@@ -37,15 +38,9 @@ def gather_calendar(settings: dict, cfg: dict, now: datetime, secret) -> dict:
             raise BriefError(f"Calendar file was not found: {file}")
         return parse_ics(file.read_bytes(), now, lookback, minimal=minimal)
     if kind == "google":
-        token = secret(settings.get("token_env") or "BRIEF_GOOGLE_TOKEN")
-        if not token:
-            raise BriefError("The Google calendar token is missing. Paste a read-only token in the wizard.")
-        return fetch_google(token, now, lookback)
+        return fetch_google(access_token("google", cfg, secret), now, lookback)
     if kind == "microsoft":
-        token = secret(settings.get("token_env") or "BRIEF_MICROSOFT_TOKEN")
-        if not token:
-            raise BriefError("The Microsoft calendar token is missing. Paste a read-only token in the wizard.")
-        return fetch_microsoft(token, now, lookback)
+        return fetch_microsoft(access_token("microsoft", cfg, secret), now, lookback)
     if kind == "caldav":
         url = (settings.get("caldav_url") or "").strip()
         user = secret(settings.get("user_env") or "BRIEF_CALDAV_USER")

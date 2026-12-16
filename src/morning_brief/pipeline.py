@@ -14,6 +14,7 @@ from morning_brief.errors import BriefError
 from morning_brief.filter import apply_exclusions, scrub_brief, strip_bodies
 from morning_brief.idempotency import acquire_lock, already_sent, mark_sent, release_lock
 from morning_brief.llm import ModelError, complete
+from morning_brief.providers import is_known_problem
 from morning_brief.model_json import align_schedule, parse_brief
 from morning_brief.paths import archive_dir, data_home, display_path, log_file, state_dir
 from morning_brief.prompts import build_prompts, lens_heading
@@ -44,6 +45,7 @@ class RunResult:
     path: str | None = None
     subject: str | None = None
     html: str | None = None
+    attention: bool = False
 
 
 def local_now(cfg: dict, now: datetime | None = None) -> datetime:
@@ -89,7 +91,7 @@ def build_brief(
     limit = int(cfg.get("practices_count") or 5)
     brief["practices"] = (brief.get("practices") or [])[:limit]
     for name in bundle.get("unavailable") or []:
-        note = f"{name.capitalize()} source unavailable today"
+        note = _note_for(name, bundle)
         if note not in (brief.get("source_notes") or []):
             brief.setdefault("source_notes", []).append(note)
     footer = cfg.get("footer") or "Your morning brief."
@@ -142,6 +144,9 @@ def execute(
         return RunResult("locked", message)
     try:
         built = build_brief(cfg, now=when, sample=sample, secret=secret, home=home)
+        loud = _loud_lines(built.brief)
+        for line in loud:
+            log_event(log_path, "error", line)
         log_event(
             log_path,
             "info",
@@ -164,17 +169,25 @@ def execute(
                 "info",
                 f"dry_run wrote bytes={path.stat().st_size} unavailable={built.counts['unavailable']}",
             )
+            extra = f" {' '.join(loud)}" if loud else ""
             return RunResult(
                 "dry_run",
-                f"Dry run wrote {display_path(path)}. {how}",
+                f"Dry run wrote {display_path(path)}. {how}{extra}",
                 path=str(path),
                 subject=built.subject,
                 html=built.html,
+                attention=bool(loud),
             )
         try:
             send_message(cfg, built.subject, built.html, built.text, secret=secret)
-        except Exception:
-            log_event(log_path, "error", "send failed; html kept")
+        except Exception as exc:
+            from morning_brief.oauth import is_account_error
+
+            text = str(exc)
+            if is_account_error(text):
+                log_event(log_path, "error", text)
+            else:
+                log_event(log_path, "error", "send failed; html kept")
             raise
         mark_sent(state, when)
         log_event(
@@ -184,7 +197,14 @@ def execute(
             f"yesterday={built.counts['yesterday']} today={built.counts['today']} "
             f"unavailable={built.counts['unavailable']}",
         )
-        return RunResult("sent", f"Sent today's brief. A copy is at {path}.", path=str(path), subject=built.subject)
+        extra = f" {' '.join(loud)}" if loud else ""
+        return RunResult(
+            "sent",
+            f"Sent today's brief. A copy is at {path}.{extra}",
+            path=str(path),
+            subject=built.subject,
+            attention=bool(loud),
+        )
     finally:
         if not dry_run:
             release_lock(state)
@@ -205,6 +225,26 @@ def load_for_run(config_path: Path | None) -> tuple[dict, Path | None]:
     return cfg, None
 
 
+def _note_for(name: str, bundle: dict) -> str:
+    from morning_brief.oauth import is_account_error
+
+    detail = str((bundle.get("errors") or {}).get(name) or "")
+    if is_account_error(detail):
+        return detail
+    return f"{name.capitalize()} source unavailable today"
+
+
+def _loud_lines(brief: dict) -> list[str]:
+    from morning_brief.oauth import is_account_error
+
+    lines = []
+    for note in brief.get("source_notes") or []:
+        text = str(note)
+        if is_account_error(text) and text not in lines:
+            lines.append(text)
+    return lines
+
+
 def data_home_for(cfg: dict) -> Path:
     from morning_brief.paths import app_home
 
@@ -216,16 +256,20 @@ def _from_model(cfg, bundle, when, recent, secret) -> dict:
     try:
         raw = complete(cfg, system, user, secret=secret)
         brief = parse_brief(raw)
-    except (BriefError, ModelError):
+    except (BriefError, ModelError) as exc:
+        if is_known_problem(str(exc)):
+            raise
         repair = user + "\n\nYour previous reply was not valid JSON. Reply again with only the JSON object."
         try:
             raw = complete(cfg, system, repair, secret=secret)
             brief = parse_brief(raw)
-        except (BriefError, ModelError) as exc:
+        except (BriefError, ModelError) as retry_exc:
+            if is_known_problem(str(retry_exc)):
+                raise
             raise BriefError(
                 "The model did not return usable JSON after one retry. "
                 "Use Test on the AI screen, lower the temperature, or switch to the sample writer."
-            ) from exc
+            ) from retry_exc
     return brief
 
 

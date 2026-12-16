@@ -162,6 +162,20 @@ input:focus, select:focus, textarea:focus {
   font-size: 22px;
 }
 
+.guide {
+  margin: 8px 0 12px;
+  padding-left: 1.2em;
+}
+
+.guide li { margin: 4px 0; }
+
+.signed-in { margin: 8px 0; }
+
+.manual-url {
+  word-break: break-all;
+  font-size: 13px;
+}
+
 .actions, .inline, .model-row {
   display: flex;
   flex-wrap: wrap;
@@ -171,6 +185,36 @@ input:focus, select:focus, textarea:focus {
 
 .model-row select { flex: 1; width: auto; min-width: 0; }
 .model-row button { flex: none; }
+
+.access-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  margin: 14px 0 18px;
+}
+
+.access-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fffdf8;
+}
+
+.access-card.active {
+  border-color: var(--sage);
+  background: var(--sage-soft);
+}
+
+.access-card p { margin: 4px 0 0; }
+
+a.console-link, p.console-link {
+  color: var(--sage);
+  font-weight: 600;
+}
+
+a.console-link { text-underline-offset: 2px; }
+
+.access-card .console-link + .help + .console-link { display: inline-block; margin-top: 8px; }
 
 .actions { margin-top: 18px; justify-content: space-between; }
 
@@ -233,7 +277,7 @@ pre.log {
 
 @media (max-width: 760px) {
   h1 { font-size: 32px; }
-  .grid { grid-template-columns: 1fr; }
+  .grid, .access-list { grid-template-columns: 1fr; }
   .card { padding: 20px 16px; }
   .top { flex-direction: column; align-items: flex-start; }
 }

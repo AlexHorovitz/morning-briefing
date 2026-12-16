@@ -41,6 +41,8 @@ class WizardServer(ThreadingHTTPServer):
 
     def __init__(self, address, config_path: Path):
         self.config_path = Path(config_path)
+        self.oauth_sessions = {}
+        self.headless = False
         super().__init__(address, WizardHandler)
 
 
@@ -79,6 +81,14 @@ class WizardHandler(BaseHTTPRequestHandler):
             except Exception:
                 self._json(500, {"ok": False, "error": "Something went wrong. Run brief doctor for details."})
             return
+        if path == "/api/oauth/status":
+            try:
+                self._oauth_status()
+            except BriefError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+            except Exception:
+                self._json(500, {"ok": False, "error": "Something went wrong. Run brief doctor for details."})
+            return
         self._json(404, {"ok": False, "error": "Not found."})
 
     def do_POST(self):
@@ -101,6 +111,9 @@ class WizardHandler(BaseHTTPRequestHandler):
             "/api/send-test": self._send_test,
             "/api/run": self._run,
             "/api/schedule": self._schedule,
+            "/api/oauth/start": self._oauth_start,
+            "/api/oauth/signout": self._oauth_signout,
+            "/api/open": self._open_link,
         }
         handler = routes.get(path)
         if handler is None:
@@ -191,8 +204,11 @@ class WizardHandler(BaseHTTPRequestHandler):
         query = parse_qs(urlparse(self.path).query)
         provider = (query.get("provider") or [""])[0].strip()
         base_url = (query.get("base_url") or [""])[0].strip()
+        auth = (query.get("auth") or [""])[0].strip()
+        azure_endpoint = (query.get("azure_endpoint") or [""])[0].strip()
+        azure_deployment = (query.get("azure_deployment") or [""])[0].strip()
         typed_key = (self.headers.get("X-Brief-Key") or "").strip()
-        if len(typed_key) > 8000:
+        if len(typed_key) > 8000 or len(azure_endpoint) > 500 or len(azure_deployment) > 80:
             raise BriefError("That value is too long.")
         result = catalog_models(
             self._config(),
@@ -200,6 +216,9 @@ class WizardHandler(BaseHTTPRequestHandler):
             provider=provider or None,
             base_url=base_url or None,
             api_key=typed_key or None,
+            auth=auth or None,
+            azure_endpoint=azure_endpoint or None,
+            azure_deployment=azure_deployment or None,
         )
         self._json(200, result)
 
@@ -248,12 +267,52 @@ class WizardHandler(BaseHTTPRequestHandler):
         self._json(
             200,
             {
-                "ok": result.status in {"sent", "dry_run", "skipped_day", "already_sent"},
+                "ok": result.status in {"sent", "dry_run", "skipped_day", "already_sent"} and not result.attention,
                 "status": result.status,
                 "message": result.message,
                 "path": result.path,
             },
         )
+
+    def _open_link(self, body: dict):
+        from morning_brief.providers import console_url
+
+        url = console_url(str(body.get("id") or ""))
+        opened = False
+        if not self.server.headless:
+            try:
+                opened = bool(webbrowser.open(url))
+            except Exception:
+                opened = False
+        self._json(200, {"ok": True, "opened": opened, "url": url})
+
+    def _oauth_start(self, body: dict):
+        from morning_brief.oauth import begin_sign_in, normalize_provider
+
+        provider = normalize_provider(str(body.get("provider") or ""))
+        result = begin_sign_in(
+            provider,
+            self._config(),
+            self.server.config_path,
+            headless=bool(self.server.headless),
+            sessions=self.server.oauth_sessions,
+        )
+        self._json(200, result)
+
+    def _oauth_signout(self, body: dict):
+        from morning_brief.oauth import normalize_provider, sign_out
+
+        provider = normalize_provider(str(body.get("provider") or ""))
+        result = sign_out(provider, self.server.config_path, self.server.oauth_sessions)
+        self._json(200, result)
+
+    def _oauth_status(self):
+        from morning_brief.oauth import normalize_provider, status_for
+
+        query = parse_qs(urlparse(self.path).query)
+        provider = normalize_provider((query.get("provider") or [""])[0])
+        payload = status_for(provider, self._config(), get_secret, self.server.oauth_sessions)
+        self._json(200, payload)
 
     def _schedule(self, body: dict):
         import sys
@@ -349,6 +408,7 @@ def serve(config_path: Path, port: int = 8734, open_browser: bool = True) -> Non
             last_error = exc
     if bound is None:
         raise BriefError(f"Could not open a localhost port for the wizard ({last_error}).")
+    bound.headless = not open_browser
     host, actual = bound.server_address[:2]
     url = f"http://{host}:{actual}"
     print("Morning Brief wizard")

@@ -8,15 +8,21 @@ from pathlib import Path
 import yaml
 
 from morning_brief.errors import BriefError
+from morning_brief.providers import (
+    MODEL_PROVIDERS,
+    api_version_problem,
+    azure_endpoint_problem,
+    deployment_problem,
+)
 from morning_brief.textutil import looks_like_secret
 
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 WEEKEND_MODES = {"light", "normal", "off"}
 LENGTHS = {"short", "medium", "long"}
 TRADITIONS = {"stoic", "buddhist", "taoist", "mindfulness", "custom"}
-PROVIDERS = {"sample", "openai_compatible", "anthropic", "google", "ollama"}
+PROVIDERS = MODEL_PROVIDERS
 QUOTE_MODES = {"curated", "model"}
-DELIVERY_METHODS = {"smtp", "http"}
+DELIVERY_METHODS = {"smtp", "http", "google", "microsoft"}
 
 SECRET_NAMES = (
     "BRIEF_LLM_API_KEY",
@@ -29,6 +35,16 @@ SECRET_NAMES = (
     "BRIEF_MAIL_API_TOKEN",
     "BRIEF_GOOGLE_TOKEN",
     "BRIEF_MICROSOFT_TOKEN",
+    "BRIEF_GOOGLE_REFRESH_TOKEN",
+    "BRIEF_MICROSOFT_REFRESH_TOKEN",
+    "BRIEF_GEMINI_REFRESH_TOKEN",
+    "BRIEF_AZURE_OPENAI_REFRESH_TOKEN",
+    "BRIEF_GOOGLE_CLIENT_SECRET",
+    "BRIEF_OPENAI_API_KEY",
+    "BRIEF_ANTHROPIC_API_KEY",
+    "BRIEF_GEMINI_API_KEY",
+    "BRIEF_XAI_API_KEY",
+    "BRIEF_AZURE_OPENAI_API_KEY",
     "BRIEF_CALDAV_USER",
     "BRIEF_CALDAV_PASSWORD",
 )
@@ -123,8 +139,35 @@ DEFAULTS: dict = {
         "base_url": "https://api.openai.com/v1",
         "model": "",
         "api_key_env": "BRIEF_LLM_API_KEY",
+        "auth": "key",
+        "azure_endpoint": "",
+        "azure_deployment": "",
+        "azure_api_version": "2024-10-21",
         "temperature": 0.4,
         "max_output_tokens": 2000,
+    },
+    "accounts": {
+        "google": {
+            "client_id": "",
+            "email": "",
+            "send": False,
+            "scopes": [],
+        },
+        "microsoft": {
+            "client_id": "",
+            "tenant": "common",
+            "email": "",
+            "send": False,
+            "scopes": [],
+        },
+        "gemini": {
+            "email": "",
+            "scopes": [],
+        },
+        "azure": {
+            "email": "",
+            "scopes": [],
+        },
     },
     "delivery": {
         "method": "smtp",
@@ -226,16 +269,30 @@ def validate_config(cfg: dict) -> list[str]:
         count = 0
     if count < 1 or count > 8:
         problems.append("Practices count must be a number from 1 to 8.")
-    provider = (cfg.get("llm") or {}).get("provider")
+    llm = cfg.get("llm") or {}
+    provider = llm.get("provider")
     if provider not in PROVIDERS:
         problems.append(
-            "Model provider must be sample, openai_compatible, anthropic, google, or ollama."
+            "Model provider must be sample, openai, openai_compatible, xai, anthropic, google, azure, or ollama."
         )
+    auth = str(llm.get("auth") or "key")
+    if auth not in {"key", "signin"}:
+        problems.append("Model access must be key or signin.")
+    endpoint_problem = azure_endpoint_problem(str(llm.get("azure_endpoint") or ""))
+    if endpoint_problem:
+        problems.append(endpoint_problem)
+    deploy_problem = deployment_problem(str(llm.get("azure_deployment") or ""))
+    if deploy_problem:
+        problems.append(deploy_problem)
+    version_problem = api_version_problem(str(llm.get("azure_api_version") or ""))
+    if version_problem:
+        problems.append(version_problem)
     if (cfg.get("quotes") or {}).get("mode") not in QUOTE_MODES:
         problems.append("Quotes mode must be curated or model.")
     method = (cfg.get("delivery") or {}).get("method")
     if method not in DELIVERY_METHODS:
-        problems.append("Delivery method must be smtp or http.")
+        problems.append("Delivery method must be smtp, http, google, or microsoft.")
+    _validate_accounts(cfg, problems)
     try:
         hours = int(cfg.get("lookback_hours"))
     except (TypeError, ValueError):
@@ -248,6 +305,55 @@ def validate_config(cfg: dict) -> list[str]:
     if "," in recipient or ";" in recipient:
         problems.append("Recipient must be a single address. The brief is only sent to you.")
     return problems
+
+
+def _validate_accounts(cfg: dict, problems: list[str]) -> None:
+    import re
+
+    accounts = cfg.get("accounts")
+    if accounts is None:
+        return
+    if not isinstance(accounts, dict):
+        problems.append("Accounts must be a mapping.")
+        return
+    tenant_ok = re.compile(
+        r"^(common|organizations|consumers|"
+        r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+    )
+    for provider, label in (
+        ("google", "Google"),
+        ("microsoft", "Microsoft"),
+        ("gemini", "Gemini"),
+        ("azure", "Azure OpenAI"),
+    ):
+        account = accounts.get(provider)
+        if account is None:
+            continue
+        if not isinstance(account, dict):
+            problems.append(f"The {label} account settings must be a mapping.")
+            continue
+        client_id = account.get("client_id") or ""
+        if not isinstance(client_id, str) or len(client_id) > 200 or any(ch.isspace() for ch in client_id):
+            problems.append(f"The {label} client ID looks wrong. Paste the ID from the provider console.")
+        if provider == "microsoft":
+            tenant = str(account.get("tenant") or "common")
+            if not tenant_ok.fullmatch(tenant):
+                problems.append(
+                    "Microsoft tenant must be common, organizations, consumers, or a directory id."
+                )
+        email = account.get("email") or ""
+        if email and (not isinstance(email, str) or "@" not in email or "," in email or ";" in email):
+            problems.append(f"The {label} account email must be a single email address.")
+        if "send" in account and not isinstance(account.get("send"), bool):
+            problems.append(f"Send from the {label} account must be true or false.")
+        scopes = account.get("scopes")
+        if scopes is None:
+            continue
+        if not isinstance(scopes, list) or any(
+            not isinstance(item, str) or not item or len(item) > 200 or any(ch.isspace() for ch in item)
+            for item in scopes
+        ):
+            problems.append(f"The {label} scopes list looks wrong.")
 
 
 def _reject_secrets(node, path: str, problems: list[str]) -> None:

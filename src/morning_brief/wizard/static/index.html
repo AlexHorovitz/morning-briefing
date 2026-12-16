@@ -82,24 +82,127 @@
 
     <section class="card" id="screen-model" hidden>
       <h2>AI model</h2>
-      <p class="intro">Any chat model works. Use a hosted provider, or a model running on this computer. The sample writer needs no key and is enough to preview the email.</p>
+      <p class="intro">Pick a provider. Where a sign-in exists, use it. Otherwise open the key page, paste the key, and press Test. The sample writer needs no key and is enough to preview the email. Ollama stays on this computer.</p>
+      <div class="field">
+        <label for="llm_provider">Provider</label>
+        <select id="llm_provider">
+          <option value="sample">Sample writer (no key)</option>
+          <option value="xai">xAI Grok</option>
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="google">Google Gemini</option>
+          <option value="azure">Microsoft Copilot (Azure OpenAI)</option>
+          <option value="ollama">Ollama on this computer</option>
+          <option value="openai_compatible">Other OpenAI-compatible host</option>
+        </select>
+      </div>
+      <div class="access-list" id="access_list">
+        <div class="access-card" data-access="xai">
+          <a class="console-link" href="https://console.x.ai/" data-open="xai">Get your xAI key</a>
+          <p class="help">Create a key at the xAI console, then paste it below and press Test. There is no sign-in for third-party apps.</p>
+        </div>
+        <div class="access-card" data-access="openai">
+          <a class="console-link" href="https://platform.openai.com/api-keys" data-open="openai">Get your OpenAI key</a>
+          <p class="help">Create a secret key on that page, then paste it below and press Test. OpenAI has no public sign-in for third-party apps.</p>
+        </div>
+        <div class="access-card" data-access="anthropic">
+          <a class="console-link" href="https://console.anthropic.com/settings/keys" data-open="anthropic">Get your Anthropic key</a>
+          <p class="help">Create an API key there. Do not paste a Claude.ai or Claude Code token. Anthropic does not allow those in other apps.</p>
+        </div>
+        <div class="access-card" data-access="google">
+          <a class="console-link" href="https://aistudio.google.com/apikey" data-open="gemini_key">Get a Gemini API key</a>
+          <p class="help">Create a key in AI Studio if you want a key. Or sign in below with the same Desktop client as Sources.</p>
+        </div>
+        <div class="access-card" data-access="azure">
+          <a class="console-link" href="https://ai.azure.com/" data-open="azure">Open Azure AI</a>
+          <p class="help">This uses Azure OpenAI in Microsoft Foundry, not the Copilot chat app. Copy the endpoint and a key, or sign in below.</p>
+          <a class="console-link" href="https://copilot.microsoft.com/" data-open="copilot">Copilot chat</a>
+          <p class="help">Reference only. That site is the chat app and has no API this program can call.</p>
+        </div>
+        <div class="access-card" data-access="ollama">
+          <p class="console-link">Ollama on this computer</p>
+          <p class="help">No key. Pull a model in Ollama, set the base URL, and press Refresh.</p>
+        </div>
+      </div>
       <div class="grid">
-        <div class="field">
-          <label for="llm_provider">Provider</label>
-          <select id="llm_provider">
-            <option value="sample">Sample writer (no key)</option>
-            <option value="openai_compatible">OpenAI-compatible, including a custom base URL</option>
-            <option value="anthropic">Anthropic</option>
-            <option value="google">Google</option>
-            <option value="ollama">Ollama on this computer</option>
-          </select>
+        <div class="field wide" data-provider="google">
+          <p class="help">Sign in uses the Google Desktop client from Sources. Enable the Generative Language API on that project. The consent screen stays in Testing, with your account as a test user. The scope is generative-language only.</p>
+          <div class="inline">
+            <a class="console-link" href="https://console.cloud.google.com/apis/credentials" data-open="google_cloud">Open Google Cloud credentials</a>
+          </div>
+          <p class="help">Create an OAuth client of type Desktop app if you have not already. Paste the client ID here. Save the client secret in the keychain.</p>
+          <div class="grid">
+            <div class="field">
+              <label for="model_google_client_id">Google client ID</label>
+              <input id="model_google_client_id" type="text" autocomplete="off" placeholder="your-client-id.apps.googleusercontent.com">
+            </div>
+            <div class="field">
+              <label for="model_google_client_secret">Google client secret</label>
+              <input id="model_google_client_secret" type="password" autocomplete="off">
+              <p class="secret" data-secret="BRIEF_GOOGLE_CLIENT_SECRET"></p>
+            </div>
+          </div>
+          <label class="checkline"><input type="radio" name="model_google_auth" value="signin"> Use Google sign-in</label>
+          <label class="checkline"><input type="radio" name="model_google_auth" value="key" checked> Use a Gemini API key</label>
+        </div>
+        <div class="field wide" data-provider="google" data-auth="signin">
+          <p class="signed-in" id="gemini_who" hidden></p>
+          <div class="inline">
+            <button class="secondary" type="button" id="gemini_signin">Sign in with Google</button>
+            <button class="quiet" type="button" id="gemini_reconnect" hidden>Reconnect</button>
+            <button class="quiet" type="button" id="gemini_signout" hidden>Sign out</button>
+            <button class="quiet" type="button" data-save-secret="BRIEF_GOOGLE_CLIENT_SECRET" data-input="model_google_client_secret">Save secret</button>
+          </div>
+          <p class="manual-url" id="gemini_manual" hidden></p>
+          <p id="gemini_status" class="result" role="status"></p>
+          <p class="help">Finish the Google page yourself. A refresh token is stored in the keychain. The model list loads after sign-in.</p>
+        </div>
+        <div class="field wide" data-provider="azure">
+          <p class="help">Microsoft Copilot here means Azure OpenAI. It is not the Copilot chat app. Sign-in reuses the Entra public client from Sources and asks for https://cognitiveservices.azure.com/.default. Add the delegated user_impersonation permission, and give your account the Cognitive Services OpenAI User role on the resource.</p>
+          <div class="inline">
+            <a class="console-link" href="https://entra.microsoft.com/" data-open="entra">Open Entra app registrations</a>
+          </div>
+          <p class="help">Paste the same application ID as on Sources. Leave tenant as common unless the app is limited to one directory.</p>
+          <div class="grid">
+            <div class="field">
+              <label for="model_microsoft_client_id">Application (client) ID</label>
+              <input id="model_microsoft_client_id" type="text" autocomplete="off" placeholder="your-entra-application-id">
+            </div>
+            <div class="field">
+              <label for="model_microsoft_tenant">Tenant</label>
+              <input id="model_microsoft_tenant" type="text" autocomplete="off" placeholder="common">
+            </div>
+          </div>
+          <div class="grid">
+            <div class="field">
+              <label for="azure_endpoint">Endpoint</label>
+              <input id="azure_endpoint" type="url" placeholder="https://your-resource.openai.azure.com" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="azure_deployment">Deployment name</label>
+              <input id="azure_deployment" type="text" autocomplete="off" placeholder="your-deployment-name">
+            </div>
+          </div>
+          <label class="checkline"><input type="radio" name="model_azure_auth" value="signin"> Use Microsoft sign-in</label>
+          <label class="checkline"><input type="radio" name="model_azure_auth" value="key" checked> Use an API key</label>
+        </div>
+        <div class="field wide" data-provider="azure" data-auth="signin">
+          <p class="signed-in" id="azure_who" hidden></p>
+          <div class="inline">
+            <button class="secondary" type="button" id="azure_signin">Sign in with Microsoft</button>
+            <button class="quiet" type="button" id="azure_reconnect" hidden>Reconnect</button>
+            <button class="quiet" type="button" id="azure_signout" hidden>Sign out</button>
+          </div>
+          <p class="manual-url" id="azure_manual" hidden></p>
+          <p id="azure_status" class="result" role="status"></p>
+          <p class="help">Finish the Microsoft page yourself. This token is for Azure OpenAI, not Outlook mail. After sign-in, Refresh lists deployments when the resource allows it.</p>
         </div>
         <div class="field" data-provider="openai_compatible ollama">
           <label for="llm_base_url">Base URL</label>
           <input id="llm_base_url" type="url" placeholder="https://api.openai.com/v1">
-          <p class="help">For a compatible host, use the URL that ends in /v1. For Ollama, http://127.0.0.1:11434 is the usual address.</p>
+          <p class="help">For a compatible host, use the URL that ends in /v1. For Ollama, http://127.0.0.1:11434 is the usual address. OpenAI and xAI use their own fixed addresses.</p>
         </div>
-        <div class="field" data-provider="openai_compatible anthropic google ollama">
+        <div class="field" data-provider="xai openai openai_compatible anthropic google azure ollama">
           <label for="llm_model">Model</label>
           <div class="model-row">
             <select id="llm_model"></select>
@@ -110,11 +213,17 @@
             <label for="llm_model_custom">Model id</label>
             <input id="llm_model_custom" type="text" autocomplete="off" placeholder="model id">
           </div>
+          <p class="help" data-provider="azure">For Azure, the model list is the deployments on your resource. The name you type above is kept if the list does not include it.</p>
         </div>
-        <div class="field" data-provider="openai_compatible anthropic google">
+        <div class="field" data-provider="xai openai openai_compatible anthropic google azure" data-auth="key">
           <label for="llm_key">API key</label>
           <input id="llm_key" type="password" autocomplete="off" placeholder="Type the key here">
-          <p class="secret" id="secret-BRIEF_LLM_API_KEY"></p>
+          <p class="secret" id="secret-BRIEF_XAI_API_KEY" data-provider="xai"></p>
+          <p class="secret" id="secret-BRIEF_OPENAI_API_KEY" data-provider="openai"></p>
+          <p class="secret" id="secret-BRIEF_LLM_API_KEY" data-provider="openai_compatible"></p>
+          <p class="secret" id="secret-BRIEF_ANTHROPIC_API_KEY" data-provider="anthropic"></p>
+          <p class="secret" id="secret-BRIEF_GEMINI_API_KEY" data-provider="google"></p>
+          <p class="secret" id="secret-BRIEF_AZURE_OPENAI_API_KEY" data-provider="azure"></p>
           <p class="help">The key is stored in the OS keychain. It is not written to config.yaml, and it is not shown again.</p>
         </div>
         <div class="field">
@@ -123,7 +232,7 @@
         </div>
       </div>
       <div class="inline" style="margin-top:14px">
-        <button class="quiet" type="button" id="save_llm_key" data-provider="openai_compatible anthropic google">Save key</button>
+        <button class="quiet" type="button" id="save_llm_key" data-provider="xai openai openai_compatible anthropic google azure" data-auth="key">Save key</button>
         <button class="secondary" type="button" id="test_llm">Test</button>
       </div>
       <p id="model_result" class="result" role="status"></p>
@@ -135,12 +244,78 @@
 
     <section class="card" id="screen-sources" hidden>
       <h2>Sources</h2>
-      <p class="intro">Each source is read only. If one fails, the brief is built from the rest. Sample data is used until you connect something.</p>
+      <p class="intro">Google and Microsoft use the sign-in buttons. Other calendars can use an ICS link or CalDAV, and other mailboxes can use IMAP. If one source fails, the brief is built from the rest. Sample data is used until you connect something.</p>
+
+      <div class="source account" id="account-google">
+        <h3>Google</h3>
+        <p class="help">Gmail and Google Calendar. Create a Desktop app OAuth client, then sign in. Mail and calendar stay read only unless you turn on sending.</p>
+        <ol class="guide">
+          <li>In Google Cloud console, enable the Gmail API and the Google Calendar API. Enable the Generative Language API too if you will sign in for Gemini on the AI screen.</li>
+          <li>On the OAuth consent screen, choose External, leave the app in Testing, and add your own Google account as a test user.</li>
+          <li>Create an OAuth client ID of type Desktop app. You do not register a redirect URL. This wizard uses http://127.0.0.1 with any port.</li>
+          <li>Paste the client ID here. Paste the client secret below and press Save secret. It stays in the keychain, not in config.yaml.</li>
+        </ol>
+        <div class="grid">
+          <div class="field">
+            <label for="google_client_id">Client ID</label>
+            <input id="google_client_id" type="text" autocomplete="off" placeholder="your-client-id.apps.googleusercontent.com">
+          </div>
+          <div class="field">
+            <label for="google_client_secret">Client secret</label>
+            <input id="google_client_secret" type="password" autocomplete="off">
+            <p class="secret" id="secret-BRIEF_GOOGLE_CLIENT_SECRET"></p>
+          </div>
+        </div>
+        <label class="checkline"><input id="google_send" type="checkbox"> Send the brief from this account</label>
+        <p class="help">Leave this off to keep SMTP. Turn it on, then sign in again, to add gmail.send. On Delivery, choose Send with Google.</p>
+        <p class="help" id="google_send_note" hidden>Reconnect to allow sending from this account.</p>
+        <p class="signed-in" id="google_who" hidden></p>
+        <div class="inline" style="margin-top:10px">
+          <button class="secondary" type="button" id="google_signin">Sign in with Google</button>
+          <button class="quiet" type="button" id="google_reconnect" hidden>Reconnect</button>
+          <button class="quiet" type="button" id="google_signout" hidden>Sign out</button>
+          <button class="quiet" type="button" data-save-secret="BRIEF_GOOGLE_CLIENT_SECRET" data-input="google_client_secret">Save secret</button>
+        </div>
+        <p class="manual-url" id="google_manual" hidden></p>
+        <p id="google_status" class="result" role="status"></p>
+      </div>
+
+      <div class="source account" id="account-microsoft">
+        <h3>Microsoft</h3>
+        <p class="help">Outlook mail and calendar. Register a public client in Microsoft Entra, then sign in. There is no client secret.</p>
+        <ol class="guide">
+          <li>In Microsoft Entra, App registrations, choose New registration. Supported account types: accounts in any organizational directory and personal Microsoft accounts.</li>
+          <li>Under Authentication, add the Mobile and desktop applications platform. Add the redirect URI http://localhost. Also add http://127.0.0.1/callback if the consent page says the redirect does not match. Turn on Allow public client flows. Do not create a client secret.</li>
+          <li>Under API permissions, add delegated Microsoft Graph permissions: Mail.Read, Calendars.Read, and offline_access. Add Mail.Send only if this account will send the brief. For Azure OpenAI on the AI screen, also add the delegated Azure Cognitive Services permission user_impersonation.</li>
+          <li>Paste the Application (client) ID here. Leave tenant as common unless the app is limited to one directory.</li>
+        </ol>
+        <div class="grid">
+          <div class="field">
+            <label for="microsoft_client_id">Application (client) ID</label>
+            <input id="microsoft_client_id" type="text" autocomplete="off" placeholder="your-entra-application-id">
+          </div>
+          <div class="field">
+            <label for="microsoft_tenant">Tenant</label>
+            <input id="microsoft_tenant" type="text" autocomplete="off" placeholder="common">
+          </div>
+        </div>
+        <label class="checkline"><input id="microsoft_send" type="checkbox"> Send the brief from this account</label>
+        <p class="help">Leave this off to keep SMTP. Turn it on, then sign in again, to add Mail.Send. On Delivery, choose Send with Microsoft.</p>
+        <p class="help" id="microsoft_send_note" hidden>Reconnect to allow sending from this account.</p>
+        <p class="signed-in" id="microsoft_who" hidden></p>
+        <div class="inline" style="margin-top:10px">
+          <button class="secondary" type="button" id="microsoft_signin">Sign in with Microsoft</button>
+          <button class="quiet" type="button" id="microsoft_reconnect" hidden>Reconnect</button>
+          <button class="quiet" type="button" id="microsoft_signout" hidden>Sign out</button>
+        </div>
+        <p class="manual-url" id="microsoft_manual" hidden></p>
+        <p id="microsoft_status" class="result" role="status"></p>
+      </div>
 
       <div class="source">
         <h3>Calendar</h3>
         <label class="checkline"><input id="cal_enabled" type="checkbox"> Include calendar</label>
-        <p class="help">The simplest path is a secret ICS link from your calendar settings. Anyone with that link can read the calendar, so paste it here. Google and Microsoft also work with a read-only token if you already have one.</p>
+        <p class="help">The simplest path for another provider is a secret ICS link. Anyone with that link can read the calendar, so paste it here. Google and Microsoft use the sign-in buttons above.</p>
         <div class="grid">
           <div class="field">
             <label for="cal_type">Connection</label>
@@ -149,8 +324,8 @@
               <option value="ics">Secret ICS link</option>
               <option value="ics_file">ICS file on this computer</option>
               <option value="caldav">CalDAV</option>
-              <option value="google">Google Calendar token</option>
-              <option value="microsoft">Microsoft calendar token</option>
+              <option value="google">Google Calendar</option>
+              <option value="microsoft">Microsoft calendar</option>
             </select>
           </div>
           <div class="field" data-calendar="ics">
@@ -176,22 +351,16 @@
             <p class="secret" id="secret-BRIEF_CALDAV_PASSWORD"></p>
           </div>
           <div class="field" data-calendar="google">
-            <label for="cal_google">Read-only Google token</label>
-            <input id="cal_google" type="password" autocomplete="off">
-            <p class="secret" id="secret-BRIEF_GOOGLE_TOKEN"></p>
+            <p class="help">Uses the Google account you sign in with above. Calendar is read only.</p>
           </div>
           <div class="field" data-calendar="microsoft">
-            <label for="cal_ms">Read-only Microsoft token</label>
-            <input id="cal_ms" type="password" autocomplete="off">
-            <p class="secret" id="secret-BRIEF_MICROSOFT_TOKEN"></p>
+            <p class="help">Uses the Microsoft account you sign in with above. Calendar is read only.</p>
           </div>
         </div>
         <div class="inline" style="margin-top:10px">
           <button class="quiet" type="button" data-calendar="ics" data-save-secret="BRIEF_CAL_ICS_URL" data-input="cal_ics">Save link</button>
           <button class="quiet" type="button" data-calendar="caldav" data-save-secret="BRIEF_CALDAV_USER" data-input="caldav_user">Save CalDAV user</button>
           <button class="quiet" type="button" data-calendar="caldav" data-save-secret="BRIEF_CALDAV_PASSWORD" data-input="caldav_password">Save CalDAV password</button>
-          <button class="quiet" type="button" data-calendar="google" data-save-secret="BRIEF_GOOGLE_TOKEN" data-input="cal_google">Save Google token</button>
-          <button class="quiet" type="button" data-calendar="microsoft" data-save-secret="BRIEF_MICROSOFT_TOKEN" data-input="cal_ms">Save Microsoft token</button>
           <button class="secondary" type="button" data-test-source="calendar">Test calendar</button>
         </div>
         <p id="result-calendar" class="result" role="status"></p>
@@ -200,15 +369,15 @@
       <div class="source">
         <h3>Email</h3>
         <label class="checkline"><input id="email_enabled" type="checkbox"> Include email</label>
-        <p class="help">IMAP with an app password is the simplest path. Turn on 2-step verification first if your provider asks for it. Prefer a password that can only read mail. Gmail and Microsoft Graph work if you already have a read-only token.</p>
+        <p class="help">IMAP with an app password is the path for other providers. Prefer a password that can only read mail. Gmail and Microsoft mail use the sign-in buttons above.</p>
         <div class="grid">
           <div class="field">
             <label for="email_type">Connection</label>
             <select id="email_type">
               <option value="sample">Sample data</option>
               <option value="imap">IMAP</option>
-              <option value="gmail">Gmail token</option>
-              <option value="graph">Microsoft Graph token</option>
+              <option value="gmail">Gmail</option>
+              <option value="graph">Microsoft mail</option>
             </select>
           </div>
           <div class="field" data-email="imap">
@@ -234,20 +403,15 @@
             <input id="email_folders" type="text" placeholder="INBOX, Sent">
           </div>
           <div class="field" data-email="gmail">
-            <label for="email_google">Gmail token</label>
-            <input id="email_google" type="password" autocomplete="off">
-            <p class="help">Saved as the same Google token used for calendar, if you use both.</p>
+            <p class="help">Uses the Google account you sign in with above. Mail is read only.</p>
           </div>
           <div class="field" data-email="graph">
-            <label for="email_ms">Microsoft mail token</label>
-            <input id="email_ms" type="password" autocomplete="off">
+            <p class="help">Uses the Microsoft account you sign in with above. Mail is read only.</p>
           </div>
         </div>
         <div class="inline" style="margin-top:10px">
           <button class="quiet" type="button" data-email="imap" data-save-secret="BRIEF_IMAP_USER" data-input="email_user">Save user</button>
           <button class="quiet" type="button" data-email="imap" data-save-secret="BRIEF_IMAP_PASSWORD" data-input="email_password">Save password</button>
-          <button class="quiet" type="button" data-email="gmail" data-save-secret="BRIEF_GOOGLE_TOKEN" data-input="email_google">Save Gmail token</button>
-          <button class="quiet" type="button" data-email="graph" data-save-secret="BRIEF_MICROSOFT_TOKEN" data-input="email_ms">Save Graph token</button>
           <button class="secondary" type="button" data-test-source="email">Test email</button>
         </div>
         <p id="result-email" class="result" role="status"></p>
@@ -383,14 +547,22 @@
 
     <section class="card" id="screen-delivery" hidden>
       <h2>Delivery</h2>
-      <p class="intro">Send the brief only to yourself, through SMTP or a mail API that accepts a JSON post. Then turn on the daily job for this operating system.</p>
+      <p class="intro">Send the brief only to yourself. SMTP is the usual path. You can also send from a Google or Microsoft account you signed in with, or post JSON to a mail API. Then turn on the daily job for this operating system.</p>
       <div class="grid">
         <div class="field">
           <label for="delivery_method">Method</label>
           <select id="delivery_method">
             <option value="smtp">SMTP</option>
+            <option value="google">Send with Google</option>
+            <option value="microsoft">Send with Microsoft</option>
             <option value="http">Mail API (JSON post)</option>
           </select>
+        </div>
+        <div class="field" data-delivery="google">
+          <p class="help">The brief is sent from the signed-in Google account. On Sources, turn on Send the brief from this account and press Reconnect so Gmail can send.</p>
+        </div>
+        <div class="field" data-delivery="microsoft">
+          <p class="help">The brief is sent from the signed-in Microsoft account. On Sources, turn on Send the brief from this account and press Reconnect so Outlook can send.</p>
         </div>
         <div class="field" data-delivery="smtp">
           <label for="smtp_host">SMTP host</label>
@@ -426,7 +598,7 @@
           <input id="http_token" type="password" autocomplete="off">
           <p class="secret" id="secret-BRIEF_MAIL_API_TOKEN"></p>
         </div>
-        <div class="field">
+        <div class="field" data-delivery="smtp http">
           <label for="from_address">From address</label>
           <input id="from_address" type="text" autocomplete="email" placeholder="you@example.com">
           <p class="help">This must be your own address, the same one that receives the brief.</p>
